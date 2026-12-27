@@ -15,6 +15,12 @@
 
 デバッグ版（`BuildConfig.CAR_LYRICS_TEST`）では、車に接続中も動く歌詞をウィジェットに渡す。「車載診断」のスイッチでオフにできる。ウィジェットのタップは無効のままにし、Android Auto側の走行中の制限には手を加えない。停車中の動作確認が目的であり、下の扱いはリリース版のもの。
 
+### アプリ一覧から開く画面
+
+ウィジェットは[Android Auto 18.3のベータでもまだ使えない](https://9to5google.com/2026/12/11/android-auto-redesign-beta-updates-widgets/)ため、デバッグ版には[停車中のアプリ](https://developer.android.com/training/cars/parked/auto)として全画面の歌詞（`CarLyricsActivity`）を加えた。開けるのは停車中だけで、その制限はAndroid Autoが行う。
+
+Android Autoで対応する区分はゲームだけなので、デバッグ版は`android:appCategory="game"`を宣言している。実態と違う区分のため、Google Playの審査は通らない見込みで、配布には使えない。動画の区分は[ベータ提供が予告されている](https://developer.android.com/training/cars/parked/video)。
+
 ## 実装での扱い（リリース版）
 
 - 判定は`CarSafety.widgetMode`の1か所で行う。車と未接続だと確認できた場合だけ歌詞を渡し、接続中と不明の場合は曲名とアーティストだけにする。

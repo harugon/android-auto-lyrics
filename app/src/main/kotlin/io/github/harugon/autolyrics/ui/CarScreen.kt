@@ -80,6 +80,7 @@ fun CarScreen(
                 Body(stringResource(R.string.car_test_note))
             }
         }
+        if (testLyrics != null) Section(R.string.car_app_title) { Body(stringResource(R.string.car_app_steps)) }
         Section(R.string.car_environment) { environment.forEach { Item(it) } }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(

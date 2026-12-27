@@ -100,7 +100,9 @@
     <string name="car_verdict">車載での歌詞表示</string>
     <string name="car_verdict_off">無効です。Androidの公開APIではウィジェットから停車中かどうかを確認できず、Googleの車載アプリ品質基準（ST-1）も自動でスクロールする文字を禁止しているためです。車に接続中は曲名だけを表示します。</string>
     <string name="car_test">車に接続中も歌詞を流す（テスト用）</string>
-    <string name="car_test_note">停車中の動作確認のための機能です。走行中は運転の妨げになるため、オフにしてください。オフにすると、車に接続中は曲名だけを表示します。</string>
+    <string name="car_test_note">ウィジェットの動作確認のための機能です。走行中は運転の妨げになるため、オフにしてください。オフにすると、車に接続中は曲名だけを表示します。</string>
+    <string name="car_app_title">車のアプリ一覧から開く</string>
+    <string name="car_app_steps">停車中は、車載画面のアプリ一覧から「同期歌詞」を全画面で開けます。\n\n1. スマートフォンのAndroid Auto設定で「バージョン」を開き、「バージョンと権限の情報」を10回タップして、デベロッパー設定を有効にします。\n2. 右上のメニューからデベロッパー向け設定を開き、「提供元不明のアプリ」をオンにします。\n3. 「ランチャーのカスタマイズ」で「同期歌詞」にチェックを入れます。\n4. 車につなぎ直します。</string>
     <string name="car_environment">環境</string>
     <string name="car_android">Android</string>
     <string name="car_host_version">Android Auto</string>

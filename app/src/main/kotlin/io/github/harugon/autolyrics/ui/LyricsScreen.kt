@@ -170,7 +170,7 @@ private fun Controls(
 }
 
 @StringRes
-private fun Notice.screenText(): Int = when (this) {
+internal fun Notice.screenText(): Int = when (this) {
     Notice.NO_PERMISSION -> R.string.notice_no_permission
     Notice.NO_PLAYER -> R.string.notice_no_player
     Notice.ADVERTISEMENT -> R.string.notice_ad

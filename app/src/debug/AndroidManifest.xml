@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android Autoのアプリ一覧に載せるための、テスト用ビルドだけの宣言。
+
+    Android Autoで通常の画面を表示できるのは「停車中のアプリ」で、対応する区分は現在ゲームだけ。
+    このアプリはゲームではないため、配布するビルドではこの宣言を使わない。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:appCategory="game">
+        <activity
+            android:name=".CarLyricsActivity"
+            android:exported="true"
+            android:label="@string/car_app_name"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="io.github.harugon.autolyrics.car">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.CAR_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
