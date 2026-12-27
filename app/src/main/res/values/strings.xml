@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">同期歌詞</string>
+    <string name="widget_name">同期歌詞</string>
+    <string name="widget_description">再生中の曲と歌詞を表示します。車に接続中は曲名だけを表示します。</string>
+    <string name="preview_title">曲名 — アーティスト</string>
+    <string name="preview_line">現在の歌詞がここに表示されます</string>
+
+    <string name="tab_lyrics">歌詞</string>
+    <string name="tab_settings">設定</string>
+    <string name="tab_car">車載診断</string>
+
+    <!-- 状態 -->
+    <string name="notice_connecting">再生情報に接続しています…</string>
+    <string name="notice_no_permission">通知へのアクセスを許可すると、再生中の曲の歌詞を表示できます。</string>
+    <string name="notice_no_player">再生中の音楽はありません。音楽アプリで再生を始めてください。</string>
+    <string name="notice_ad">広告の再生中です。</string>
+    <string name="notice_searching">歌詞を探しています…</string>
+    <string name="notice_plain">この曲の歌詞には時刻情報がないため、同期表示できません。</string>
+    <string name="notice_instrumental">歌詞のない曲（インストゥルメンタル）です。</string>
+    <string name="notice_not_found">LRCLIBに歌詞が見つかりませんでした。</string>
+    <string name="notice_needs_selection">歌詞を自動で特定できませんでした。候補から選んでください。</string>
+    <string name="notice_offline">インターネットに接続できません。自動で再試行します。</string>
+    <string name="notice_rate_limited">LRCLIBの利用制限中です。しばらくしてから自動で再試行します。</string>
+    <string name="notice_server">LRCLIBから歌詞を取得できませんでした。自動で再試行します。</string>
+    <string name="notice_position_unknown">プレーヤーから再生位置を取得できないため、同期できません。</string>
+
+    <!-- ウィジェット用の短い文 -->
+    <string name="widget_no_permission">停車後にスマホで設定</string>
+    <string name="widget_no_permission_phone">タップして設定してください</string>
+    <string name="widget_no_player">再生中の音楽なし</string>
+    <string name="widget_ad">広告の再生中</string>
+    <string name="widget_searching">歌詞を検索中</string>
+    <string name="widget_plain">同期歌詞なし</string>
+    <string name="widget_instrumental">歌詞のない曲</string>
+    <string name="widget_not_found">歌詞が見つかりません</string>
+    <string name="widget_needs_selection">アプリで歌詞を選んでください</string>
+    <string name="widget_offline">オフライン</string>
+    <string name="widget_retrying">歌詞を取得できません（再試行待ち）</string>
+    <string name="widget_position_unknown">再生位置を取得できません</string>
+
+    <!-- 歌詞画面 -->
+    <string name="grant_access">通知へのアクセスを許可</string>
+    <string name="grant_explanation">Androidでは、再生中の曲を確認するために「通知へのアクセス」が必要です。範囲の広い許可ですが、このアプリは通知を受け取らない設定にしており、内容を読んだり送信したりしません。使うのは曲名・アーティスト・アルバム・曲の長さ・再生位置だけです。</string>
+    <string name="choose_lyrics">歌詞を選ぶ</string>
+    <string name="refresh">再取得</string>
+    <string name="refresh_too_soon">少し待ってから、もう一度お試しください</string>
+    <string name="offset_label">時刻補正 %1$s秒</string>
+    <string name="offset_earlier">歌詞を早く</string>
+    <string name="offset_later">歌詞を遅く</string>
+    <string name="offset_reset">リセット</string>
+    <string name="lyrics_source">歌詞: LRCLIB</string>
+
+    <!-- 候補画面 -->
+    <string name="candidates_title">歌詞を選ぶ</string>
+    <string name="back">戻る</string>
+    <string name="search_title">曲名</string>
+    <string name="search_artist">アーティスト</string>
+    <string name="search">検索</string>
+    <string name="use_automatic">自動判定に戻す</string>
+    <string name="candidates_empty">候補が見つかりませんでした。曲名やアーティストを変えて検索してください。</string>
+    <string name="candidates_failed">検索できませんでした。時間をおいてお試しください。</string>
+    <string name="type_synced">同期歌詞</string>
+    <string name="type_plain">同期なし</string>
+    <string name="type_instrumental">インスト</string>
+    <string name="type_empty">歌詞なし</string>
+    <string name="version_conflict">別バージョンの可能性</string>
+    <string name="score">一致度 %1$d</string>
+
+    <!-- 設定画面 -->
+    <string name="section_access">再生情報へのアクセス</string>
+    <string name="access_granted">許可されています</string>
+    <string name="access_denied">許可されていません</string>
+    <string name="open_access_settings">通知アクセスの設定を開く</string>
+    <string name="section_widget">ウィジェット</string>
+    <string name="widget_steps">Android Autoの設定にウィジェットの項目がある場合は、そこから「同期歌詞」を追加してください。項目の有無は、Android Autoのバージョンと提供状況によって異なります。車に接続している間は、安全のため曲名だけを表示します。</string>
+    <string name="pin_widget">ホーム画面に追加</string>
+    <string name="section_player">音楽アプリ</string>
+    <string name="player_auto">自動（再生中のアプリ）</string>
+    <string name="section_display">表示</string>
+    <string name="theme">テーマ</string>
+    <string name="theme_system">端末に合わせる</string>
+    <string name="theme_light">ライト</string>
+    <string name="theme_dark">ダーク</string>
+    <string name="theme_contrast">高コントラスト</string>
+    <string name="text_scale">歌詞の文字サイズ %1$d%%</string>
+    <string name="context_lines">前後の行数 %1$d</string>
+    <string name="animation">行の切り替えを滑らかにする</string>
+    <string name="section_data">データ</string>
+    <string name="data_explanation">LRCLIBに送るのは、検索に必要な曲名・アーティスト・アルバム・曲の長さだけです。取得した歌詞は端末内に最大500曲まで保存します。</string>
+    <string name="clear_cache">歌詞キャッシュを消去</string>
+    <string name="clear_matches">選んだ歌詞と時刻補正を消去</string>
+    <string name="clear_matches_confirm">曲ごとに選んだ歌詞と時刻補正をすべて消去します。元に戻せません。</string>
+    <string name="cleared">消去しました</string>
+    <string name="delete">消去</string>
+    <string name="cancel">キャンセル</string>
+
+    <!-- 車載診断 -->
+    <string name="car_intro">車載ウィジェットへの対応状況を実機で確認するための画面です。必ず停車中に操作してください。</string>
+    <string name="car_verdict">車載での歌詞表示</string>
+    <string name="car_verdict_off">無効です。Androidの公開APIではウィジェットから停車中かどうかを確認できず、Googleの車載アプリ品質基準（ST-1）も自動でスクロールする文字を禁止しているためです。車に接続中は曲名だけを表示します。</string>
+    <string name="car_environment">環境</string>
+    <string name="car_android">Android</string>
+    <string name="car_host_version">Android Auto</string>
+    <string name="car_not_installed">見つかりません</string>
+    <string name="car_link">車との接続</string>
+    <string name="car_link_none">未接続</string>
+    <string name="car_link_connected">接続中</string>
+    <string name="car_link_unknown">確認できません</string>
+    <string name="car_parked">停車状態</string>
+    <string name="car_remote_compose">端末の描画命令バージョン</string>
+    <string name="car_instances">配置済みのウィジェット（%1$d）</string>
+    <string name="car_no_instances">ウィジェットはまだ配置されていません。</string>
+    <string name="car_display_phone">スマートフォンの画面</string>
+    <string name="car_display_external">外部ディスプレイ（ID %1$d）</string>
+    <string name="car_display_unknown">表示先の情報なし</string>
+    <string name="car_reload">更新</string>
+    <string name="car_copy">診断結果をコピー</string>
+    <string name="copied">コピーしました</string>
+</resources>
