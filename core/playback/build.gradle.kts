@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.harugon.autolyrics.core.playback"
+    namespace = "com.harugon.autolyrics.core.playback"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }

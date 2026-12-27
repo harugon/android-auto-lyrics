@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<defaultsMap>
+    <entry>
+        <key>car_lyrics_enabled</key>
+        <value>true</value>
+    </entry>
+    <entry>
+        <key>widget_animation_enabled</key>
+        <value>true</value>
+    </entry>
+</defaultsMap>

@@ -8,3 +8,5 @@ local.properties
 captures/
 *.jks
 *.keystore
+google-services.json
+*service-account*.json

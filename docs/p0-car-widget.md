@@ -13,13 +13,13 @@
 
 ## テスト用の車載表示
 
-デバッグ版（`BuildConfig.CAR_LYRICS_TEST`）では、車に接続中も動く歌詞をウィジェットに渡す。「車載診断」のスイッチでオフにできる。ウィジェットのタップは無効のままにし、Android Auto側の走行中の制限には手を加えない。停車中の動作確認が目的であり、下の扱いはリリース版のもの。
+デバッグ版と配信版（`BuildConfig.CAR_LYRICS_TEST`）では、車に接続中も動く歌詞をウィジェットに渡す。「車載診断」のスイッチでオフにできる。ウィジェットのタップは無効のままにし、Android Auto側の走行中の制限には手を加えない。停車中の動作確認が目的であり、下の扱いはリリース版のもの。
 
 ### アプリ一覧から開く画面
 
-ウィジェットは[Android Auto 18.3のベータでもまだ使えない](https://9to5google.com/2026/12/11/android-auto-redesign-beta-updates-widgets/)ため、デバッグ版には[停車中のアプリ](https://developer.android.com/training/cars/parked/auto)として全画面の歌詞（`CarLyricsActivity`）を加えた。開けるのは停車中だけで、その制限はAndroid Autoが行う。
+ウィジェットは[Android Auto 18.3のベータでもまだ使えない](https://9to5google.com/2026/12/11/android-auto-redesign-beta-updates-widgets/)ため、デバッグ版と配信版には[停車中のアプリ](https://developer.android.com/training/cars/parked/auto)として全画面の歌詞（`CarLyricsActivity`）を加えた。開けるのは停車中だけで、その制限はAndroid Autoが行う。
 
-Android Autoで対応する区分はゲームだけなので、デバッグ版は`android:appCategory="game"`を宣言している。実態と違う区分のため、Google Playの審査は通らない見込みで、配布には使えない。動画の区分は[ベータ提供が予告されている](https://developer.android.com/training/cars/parked/video)。
+Android Autoで対応する区分はゲームだけなので、この2つの版は`android:appCategory="game"`を宣言している。実態と違う区分のため、Google Playの審査は通らない見込みで、Google Playでの公開には使えない。動画の区分は[ベータ提供が予告されている](https://developer.android.com/training/cars/parked/video)。
 
 ## 実装での扱い（リリース版）
 
@@ -34,11 +34,11 @@ Android Autoで対応する区分はゲームだけなので、デバッグ版�
 
 停車した状態で、アプリの「車載診断」の結果をコピーして記録します。
 
-1. Android Autoの設定にウィジェットの項目があり、「同期歌詞」を追加できるか。
+1. Android Autoの設定にウィジェットの項目があり、「Auto Lyrics」を追加できるか。
 2. 車載画面に曲名とアーティストが表示され、曲を変えると更新されるか。
 3. 診断に外部ディスプレイのIDと、枠の大きさが出るか。
 4. 有線と無線のそれぞれで「車との接続」が「接続中」になるか。
-5. デバッグ版で動く歌詞が車載画面に出て、滑らかに流れるか。スイッチをオフにすると、すぐに曲名だけの表示へ変わるか。
+5. デバッグ版か配信版で動く歌詞が車載画面に出て、滑らかに流れるか。スイッチをオフにすると、すぐに曲名だけの表示へ変わるか。
 6. スイッチをオフにした状態で、アプリを強制停止してから接続したとき、歌詞が残らないか。
 
 RemoteComposeの動く歌詞はホーム画面のウィジェット用に実装済みです。車載でも同じ文書を使えますが、リリース版では、上の2条件が満たされないうちは作りません。

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">同期歌詞</string>
-    <string name="widget_name">同期歌詞</string>
+    <string name="app_name">Auto Lyrics</string>
+    <string name="widget_name">Auto Lyrics</string>
     <string name="widget_description">再生中の曲と歌詞を表示します。</string>
     <string name="preview_title">曲名 — アーティスト</string>
     <string name="preview_line">現在の歌詞がここに表示されます</string>
@@ -73,7 +73,7 @@
     <string name="access_denied">許可されていません</string>
     <string name="open_access_settings">通知アクセスの設定を開く</string>
     <string name="section_widget">ウィジェット</string>
-    <string name="widget_steps">Android Autoの設定にウィジェットの項目がある場合は、そこから「同期歌詞」を追加してください。項目の有無は、Android Autoのバージョンと提供状況によって異なります。車に接続中の表示内容は「車載診断」で確認できます。</string>
+    <string name="widget_steps">Android Autoの設定にウィジェットの項目がある場合は、そこから「Auto Lyrics」を追加してください。項目の有無は、Android Autoのバージョンと提供状況によって異なります。車に接続中の表示内容は「車載診断」で確認できます。</string>
     <string name="pin_widget">ホーム画面に追加</string>
     <string name="section_player">音楽アプリ</string>
     <string name="player_auto">自動（再生中のアプリ）</string>
@@ -86,8 +86,20 @@
     <string name="text_scale">歌詞の文字サイズ %1$d%%</string>
     <string name="context_lines">前後の行数 %1$d</string>
     <string name="animation">歌詞を滑らかに流す</string>
+    <string name="section_app">アプリ</string>
+    <string name="version">バージョン %1$s</string>
+    <string name="check_update">更新を確認</string>
+    <string name="update_none">最新の状態です</string>
+    <string name="update_canceled">更新を中止しました</string>
+    <string name="update_failed">更新を確認できませんでした</string>
+    <string name="update_unavailable">この版では更新を確認できません</string>
+    <string name="allow_news">お知らせの通知を許可</string>
+    <string name="news_allowed">お知らせの通知は許可されています。</string>
+    <string name="channel_news">お知らせ</string>
     <string name="section_data">データ</string>
-    <string name="data_explanation">LRCLIBに送るのは、検索に必要な曲名・アーティスト・アルバム・曲の長さだけです。取得した歌詞は端末内に最大500曲まで保存します。</string>
+    <string name="data_explanation">歌詞の検索サービスLRCLIBに送るのは、検索に必要な曲名・アーティスト・アルバム・曲の長さだけです。取得した歌詞は端末内に最大500曲まで保存します。</string>
+    <string name="send_usage">利用状況と不具合の記録を送る</string>
+    <string name="send_usage_explanation">開いた画面、歌詞が見つかったかどうか、不具合の内容、通信の速さを、Googleが提供するFirebaseに送ります。曲名・アーティスト・歌詞は送りません。更新の確認やお知らせのために、アプリを識別する番号もFirebaseで使います。</string>
     <string name="clear_cache">歌詞キャッシュを消去</string>
     <string name="clear_matches">選んだ歌詞と時刻補正を消去</string>
     <string name="clear_matches_confirm">曲ごとに選んだ歌詞と時刻補正をすべて消去します。元に戻せません。</string>
@@ -102,7 +114,7 @@
     <string name="car_test">車に接続中も歌詞を流す（テスト用）</string>
     <string name="car_test_note">ウィジェットの動作確認のための機能です。走行中は運転の妨げになるため、オフにしてください。オフにすると、車に接続中は曲名だけを表示します。</string>
     <string name="car_app_title">車のアプリ一覧から開く</string>
-    <string name="car_app_steps">停車中は、車載画面のアプリ一覧から「同期歌詞」を全画面で開けます。\n\n1. スマートフォンのAndroid Auto設定で「バージョン」を開き、「バージョンと権限の情報」を10回タップして、デベロッパー設定を有効にします。\n2. 右上のメニューからデベロッパー向け設定を開き、「提供元不明のアプリ」をオンにします。\n3. 「ランチャーのカスタマイズ」で「同期歌詞」にチェックを入れます。\n4. 車につなぎ直します。</string>
+    <string name="car_app_steps">停車中は、車載画面のアプリ一覧から「Auto Lyrics」を全画面で開けます。\n\n1. スマートフォンのAndroid Auto設定で「バージョン」を開き、「バージョンと権限の情報」を10回タップして、デベロッパー設定を有効にします。\n2. 右上のメニューからデベロッパー向け設定を開き、「提供元不明のアプリ」をオンにします。\n3. 「ランチャーのカスタマイズ」で「Auto Lyrics」にチェックを入れます。\n4. 車につなぎ直します。</string>
     <string name="car_environment">環境</string>
     <string name="car_android">Android</string>
     <string name="car_host_version">Android Auto</string>

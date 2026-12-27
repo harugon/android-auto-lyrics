@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "io.github.harugon.autolyrics.core.storage"
+    namespace = "com.harugon.autolyrics.core.storage"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }

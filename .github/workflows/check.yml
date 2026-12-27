@@ -1,0 +1,27 @@
+name: check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2"
+      - run: ./gradlew :core:model:test :core:lyrics:test testDebugUnitTest :app:assembleDebug :app:lintDebug
