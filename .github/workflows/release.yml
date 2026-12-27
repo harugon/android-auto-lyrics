@@ -1,4 +1,4 @@
-# mainにマージされるたびに、署名した配信版をFirebase App Distributionへ送る。
+# mainにマージされるたびに、署名した配信版をFirebase App DistributionとGitHub Releasesへ送る。
 # 必要なSecretsの作り方はdocs/release.mdにある。
 name: release
 
@@ -7,8 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# リリース作成に必要なのはcontents: writeだけ。
 permissions:
-  contents: read
+  contents: write
 
 # 途中で止めると配信の順番が入れ替わるため、1件ずつ最後まで進める。
 concurrency:
@@ -71,18 +72,70 @@ jobs:
         with:
           node-version: 24
 
-      - name: Distribute
+      - name: Release notes
         env:
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase.json
           BEFORE: ${{ github.event.before }}
         run: |
           range="$BEFORE..$GITHUB_SHA"
           git cat-file -e "$BEFORE^{commit}" 2>/dev/null || range="-1"
           git log --no-merges --format='- %s' $range | head -c 4000 > "$RUNNER_TEMP/notes.txt"
+
+      - name: Distribute
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase.json
+        run: |
           app_id=$(jq -er '.client[] | select(.client_info.android_client_info.package_name == "com.harugon.autolyrics") | .client_info.mobilesdk_app_id' app/google-services.json)
           npx --yes "firebase-tools@$FIREBASE_TOOLS_VERSION" appdistribution:distribute \
             app/build/outputs/apk/beta/app-beta.apk \
             --app "$app_id" --groups testers --release-notes-file "$RUNNER_TEMP/notes.txt"
+
+      # 同じ実行番号の再実行では、同じタグの資産を差し替える。署名鍵やSecretsは上げない。
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/beta/app-beta.apk
+          if [ ! -f "$apk" ]; then
+            echo "::error::Signed beta APK is missing: $apk"
+            exit 1
+          fi
+          case "$GITHUB_RUN_NUMBER" in
+            ''|*[!0-9]*)
+              echo "::error::GITHUB_RUN_NUMBER must be numeric."
+              exit 1
+              ;;
+          esac
+          version="0.2.${GITHUB_RUN_NUMBER}"
+          tag="v${version}"
+          asset="auto-lyrics-${version}-beta.apk"
+          staged="$RUNNER_TEMP/$asset"
+          cp "$apk" "$staged"
+          case "$staged" in
+            "$RUNNER_TEMP"/auto-lyrics-*-beta.apk) ;;
+            *)
+              echo "::error::Refusing to upload unexpected path: $staged"
+              exit 1
+              ;;
+          esac
+          magic=$(dd if="$staged" bs=2 count=1 2>/dev/null || true)
+          if [ "$magic" != "PK" ]; then
+            echo "::error::Staged file is not an APK."
+            exit 1
+          fi
+          title="Auto Lyrics $version"
+          notes="$RUNNER_TEMP/notes.txt"
+          [ -f "$notes" ] || : > "$notes"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$staged" --clobber
+            gh release edit "$tag" --title "$title" --notes-file "$notes" --target "$GITHUB_SHA" --draft=false --latest
+          else
+            gh release create "$tag" "$staged" \
+              --title "$title" \
+              --notes-file "$notes" \
+              --target "$GITHUB_SHA" \
+              --latest
+          fi
 
       - name: Remove secrets
         if: always()
