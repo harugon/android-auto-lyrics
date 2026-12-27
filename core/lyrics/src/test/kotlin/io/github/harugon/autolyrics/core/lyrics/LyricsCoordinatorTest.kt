@@ -195,6 +195,12 @@ class LyricsCoordinatorTest {
         runCurrent()
         assertNull(out.last().lines)
         assertNull(out.last().flow)
+
+        // テスト用ビルドの車載表示では、動く歌詞を20秒ごとに渡し続ける
+        out.clear()
+        mode.value = WidgetMode.CAR_LYRICS
+        advanceTimeBy(45_000)
+        assertTrue(out.size >= 3 && out.all { it.inCar && it.flow != null })
     }
 
     @Test

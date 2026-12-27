@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">同期歌詞</string>
     <string name="widget_name">同期歌詞</string>
-    <string name="widget_description">再生中の曲と歌詞を表示します。車に接続中は曲名だけを表示します。</string>
+    <string name="widget_description">再生中の曲と歌詞を表示します。</string>
     <string name="preview_title">曲名 — アーティスト</string>
     <string name="preview_line">現在の歌詞がここに表示されます</string>
 
@@ -73,7 +73,7 @@
     <string name="access_denied">許可されていません</string>
     <string name="open_access_settings">通知アクセスの設定を開く</string>
     <string name="section_widget">ウィジェット</string>
-    <string name="widget_steps">Android Autoの設定にウィジェットの項目がある場合は、そこから「同期歌詞」を追加してください。項目の有無は、Android Autoのバージョンと提供状況によって異なります。車に接続している間は、安全のため曲名だけを表示します。</string>
+    <string name="widget_steps">Android Autoの設定にウィジェットの項目がある場合は、そこから「同期歌詞」を追加してください。項目の有無は、Android Autoのバージョンと提供状況によって異なります。車に接続中の表示内容は「車載診断」で確認できます。</string>
     <string name="pin_widget">ホーム画面に追加</string>
     <string name="section_player">音楽アプリ</string>
     <string name="player_auto">自動（再生中のアプリ）</string>
@@ -99,6 +99,8 @@
     <string name="car_intro">車載ウィジェットへの対応状況を実機で確認するための画面です。必ず停車中に操作してください。</string>
     <string name="car_verdict">車載での歌詞表示</string>
     <string name="car_verdict_off">無効です。Androidの公開APIではウィジェットから停車中かどうかを確認できず、Googleの車載アプリ品質基準（ST-1）も自動でスクロールする文字を禁止しているためです。車に接続中は曲名だけを表示します。</string>
+    <string name="car_test">車に接続中も歌詞を流す（テスト用）</string>
+    <string name="car_test_note">停車中の動作確認のための機能です。走行中は運転の妨げになるため、オフにしてください。オフにすると、車に接続中は曲名だけを表示します。</string>
     <string name="car_environment">環境</string>
     <string name="car_android">Android</string>
     <string name="car_host_version">Android Auto</string>

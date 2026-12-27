@@ -155,6 +155,20 @@ class WidgetTest {
     }
 
     @Test
+    fun `車でのテスト表示は動く歌詞を出すがタップはできない`() = runTest {
+        SystemClock.setCurrentTimeMillis(System.currentTimeMillis())
+        val flow = LyricFlow(listOf(LyricLine(0, "一"), LyricLine(60_000, "二")), 5_000, SystemClock.elapsedRealtime(), 1f, 50_000)
+        for (content in listOf(lyrics.copy(flow = flow, carLyrics = true), lyrics.copy(carLyrics = true))) {
+            val root = render("car-test", content, 400, 240, AppSettings())
+            // 動く歌詞はTextViewを使わず、静止表示では歌詞がTextViewに入る。
+            assertEquals(content.flow != null, texts(root).isEmpty())
+            fun clickable(v: View): Boolean =
+                v.hasOnClickListeners() || (v is ViewGroup && (0 until v.childCount).any { clickable(v.getChildAt(it)) })
+            assertFalse(clickable(root))
+        }
+    }
+
+    @Test
     fun `十分な枠では3行、小型枠では1行にする`() {
         val large = WidgetLayout.lyrics(180f, 1f, 1f, 2)
         assertTrue(large.showSub && large.showPrevious && large.showNext && large.mainLines == 2)

@@ -10,19 +10,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.harugon.autolyrics.R
 import io.github.harugon.autolyrics.core.model.CarConditions
@@ -32,7 +36,13 @@ import io.github.harugon.autolyrics.widget.WidgetInstance
 
 /** 仕様書P0の実機確認で、ホストの対応状況を記録するための画面。 */
 @Composable
-fun CarScreen(conditions: CarConditions, collect: () -> CarDiagnostics) {
+fun CarScreen(
+    conditions: CarConditions,
+    /** テスト用ビルドでの表示の有無。それ以外のビルドではnull。 */
+    testLyrics: Boolean?,
+    onTestLyrics: (Boolean) -> Unit,
+    collect: () -> CarDiagnostics,
+) {
     val context = LocalContext.current
     var diagnostics by remember { mutableStateOf(collect()) }
     val environment = listOf(
@@ -56,7 +66,20 @@ fun CarScreen(conditions: CarConditions, collect: () -> CarDiagnostics) {
         verticalArrangement = Arrangement.spacedBy(32.dp),
     ) {
         Body(stringResource(R.string.car_intro))
-        Section(R.string.car_verdict) { Body(stringResource(R.string.car_verdict_off)) }
+        Section(R.string.car_verdict) {
+            if (testLyrics == null) {
+                Body(stringResource(R.string.car_verdict_off))
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().toggleable(testLyrics, role = Role.Switch, onValueChange = onTestLyrics),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.car_test), Modifier.weight(1f))
+                    Switch(testLyrics, onCheckedChange = null)
+                }
+                Body(stringResource(R.string.car_test_note))
+            }
+        }
         Section(R.string.car_environment) { environment.forEach { Item(it) } }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(

@@ -148,9 +148,10 @@ class ScreensTest {
     }
 
     @Test
-    fun `車載診断は表示先を区別する`() {
+    fun `車載診断は表示先を区別し、テスト表示を切り替えられる`() {
+        var test by mutableStateOf(true)
         show {
-            CarScreen(CarConditions(CarLink.CONNECTED)) {
+            CarScreen(CarConditions(CarLink.CONNECTED), testLyrics = test, onTestLyrics = { test = it }) {
                 CarDiagnostics(
                     "17 (API 37)", "18.3", 1,
                     listOf(
@@ -163,5 +164,7 @@ class ScreensTest {
         }
         rule.onNodeWithText("外部ディスプレイ（ID 7）", substring = true).assertExists()
         capture("car")
+        rule.onNodeWithText("車に接続中も歌詞を流す（テスト用）").performClick()
+        assertEquals(false, test)
     }
 }

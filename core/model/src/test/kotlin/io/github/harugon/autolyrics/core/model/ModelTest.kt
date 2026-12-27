@@ -90,14 +90,25 @@ class ModelTest {
     @Test
     fun `車載の歌詞は停車と公式要件の両方が確認できた場合だけ許可する`() {
         for (link in CarLink.entries) for (parked in ParkedState.entries) for (verified in listOf(true, false)) {
-            val expected = link == CarLink.NOT_CONNECTED ||
-                (link == CarLink.CONNECTED && parked == ParkedState.PARKED && verified)
+            val expected = when {
+                link == CarLink.NOT_CONNECTED -> WidgetMode.SYNCED_LYRICS
+                link == CarLink.CONNECTED && parked == ParkedState.PARKED && verified -> WidgetMode.CAR_LYRICS
+                else -> WidgetMode.TRACK_ONLY
+            }
             assertEquals(
                 "$link $parked $verified",
-                if (expected) WidgetMode.SYNCED_LYRICS else WidgetMode.TRACK_ONLY,
+                expected,
                 CarSafety.widgetMode(CarConditions(link, parked, verified)),
             )
         }
         assertEquals(WidgetMode.TRACK_ONLY, CarSafety.widgetMode(CarConditions()))
+    }
+
+    @Test
+    fun `テスト用ビルドでは接続中も歌詞を出し、走行中と分かれば止める`() {
+        fun mode(link: CarLink, parked: ParkedState) = CarSafety.widgetMode(CarConditions(link, parked, testing = true))
+        assertEquals(WidgetMode.CAR_LYRICS, mode(CarLink.CONNECTED, ParkedState.UNKNOWN))
+        assertEquals(WidgetMode.TRACK_ONLY, mode(CarLink.CONNECTED, ParkedState.MOVING))
+        assertEquals(WidgetMode.SYNCED_LYRICS, mode(CarLink.NOT_CONNECTED, ParkedState.UNKNOWN))
     }
 }

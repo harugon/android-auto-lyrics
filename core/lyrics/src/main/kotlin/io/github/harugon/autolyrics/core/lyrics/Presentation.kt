@@ -102,7 +102,12 @@ data class WidgetContent(
     val lines: Lines? = null,
     val flow: LyricFlow? = null,
     val restricted: Boolean = false,
+    /** 車に接続中に歌詞を出しているか。 */
+    val carLyrics: Boolean = false,
 ) {
+    /** 車に接続中、または接続状態が不明。操作の入り口を設けない。 */
+    val inCar: Boolean get() = restricted || carLyrics
+
     data class Lines(val previous: String?, val current: String?, val next: String?)
 }
 
@@ -137,7 +142,7 @@ object WidgetContents {
                     last = next
                     send(next)
                 }
-                if (mode != WidgetMode.SYNCED_LYRICS) break
+                if (mode == WidgetMode.TRACK_ONLY) break
                 val flow = next.flow
                 delay(
                     if (flow == null) {
@@ -168,7 +173,7 @@ object WidgetContents {
         animated: Boolean = false,
     ): WidgetContent {
         val notice = LyricsPresenter.notice(session, nowElapsedMs)
-        val base = WidgetContent(title = session.track?.title, artist = session.track?.artist)
+        val base = WidgetContent(title = session.track?.title, artist = session.track?.artist, carLyrics = mode == WidgetMode.CAR_LYRICS)
         if (mode == WidgetMode.TRACK_ONLY) {
             // 歌詞に関する案内も出さず、設定が必要な場合と再生元がない場合だけ知らせる。
             val basic = notice?.takeIf { it == Notice.NO_PERMISSION || it == Notice.NO_PLAYER }

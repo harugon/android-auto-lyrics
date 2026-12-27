@@ -103,7 +103,7 @@ private fun FlowingBody(content: WidgetContent, document: RemoteViews) = Box(
         .appWidgetBackground()
         .background(GlanceTheme.colors.widgetBackground)
         .cornerRadius(android.R.dimen.system_app_widget_background_radius)
-        .clickable(actionStartActivity<MainActivity>())
+        .let { if (content.inCar) it else it.clickable(actionStartActivity<MainActivity>()) }
         .semantics { contentDescription = listOfNotNull(content.title, content.artist).joinToString(" — ") },
 ) {
     AndroidRemoteViews(document, GlanceModifier.fillMaxSize())
@@ -155,10 +155,10 @@ private fun StaticBody(content: WidgetContent, settings: AppSettings) {
         .padding(horizontal = 16.dp, vertical = WidgetLayout.verticalPadding(height).dp)
     Column(
         // 車に接続中は操作の入り口を設けない。
-        modifier = if (content.restricted) modifier else modifier.clickable(actionStartActivity<MainActivity>()),
+        modifier = if (content.inCar) modifier else modifier.clickable(actionStartActivity<MainActivity>()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val message = content.notice?.let { context.getString(it.widgetText(content.restricted)) }
+        val message = content.notice?.let { context.getString(it.widgetText(content.inCar)) }
         val lines = content.lines
         if (lines == null) {
             val layout = if (content.title == null) {
@@ -231,8 +231,8 @@ private fun Gap(heightDp: Float) = Spacer(GlanceModifier.height(heightDp.dp))
 const val INTERLUDE = "♪"
 
 @StringRes
-internal fun Notice.widgetText(restricted: Boolean): Int = when (this) {
-    Notice.NO_PERMISSION -> if (restricted) R.string.widget_no_permission else R.string.widget_no_permission_phone
+internal fun Notice.widgetText(inCar: Boolean): Int = when (this) {
+    Notice.NO_PERMISSION -> if (inCar) R.string.widget_no_permission else R.string.widget_no_permission_phone
     Notice.NO_PLAYER -> R.string.widget_no_player
     Notice.ADVERTISEMENT -> R.string.widget_ad
     Notice.SEARCHING -> R.string.widget_searching

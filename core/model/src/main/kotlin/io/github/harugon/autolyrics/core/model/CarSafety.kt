@@ -17,9 +17,17 @@ data class CarConditions(
      * 正式に許可されたことを確認するまで変更しないこと。
      */
     val hostPolicyVerified: Boolean = false,
+    /** 停車中の動作確認のために、接続中も歌詞を出すか。テスト用ビルドでだけtrueにできる。 */
+    val testing: Boolean = false,
 )
 
-enum class WidgetMode { SYNCED_LYRICS, TRACK_ONLY }
+enum class WidgetMode {
+    SYNCED_LYRICS,
+
+    /** 車に接続中の歌詞表示。操作の入り口は設けない。 */
+    CAR_LYRICS,
+    TRACK_ONLY,
+}
 
 object CarSafety {
     /**
@@ -30,7 +38,8 @@ object CarSafety {
         conditions.link == CarLink.NOT_CONNECTED -> WidgetMode.SYNCED_LYRICS
         conditions.link == CarLink.CONNECTED &&
             conditions.parked == ParkedState.PARKED &&
-            conditions.hostPolicyVerified -> WidgetMode.SYNCED_LYRICS
+            conditions.hostPolicyVerified -> WidgetMode.CAR_LYRICS
+        conditions.testing && conditions.parked != ParkedState.MOVING -> WidgetMode.CAR_LYRICS
         else -> WidgetMode.TRACK_ONLY
     }
 }

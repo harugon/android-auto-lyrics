@@ -20,9 +20,14 @@ android {
             "autolyrics.contactにはASCIIのURLまたは連絡先を指定してください"
         }
         buildConfigField("String", "CONTACT", "\"$contact\"")
+        // 車に接続中の歌詞表示を試せるビルドか。配布するビルドでは有効にしない。
+        buildConfigField("boolean", "CAR_LYRICS_TEST", "false")
     }
 
     buildTypes {
+        debug {
+            buildConfigField("boolean", "CAR_LYRICS_TEST", "true")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

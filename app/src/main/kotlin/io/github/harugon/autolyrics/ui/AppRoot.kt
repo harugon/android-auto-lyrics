@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.harugon.autolyrics.AppContainer
+import io.github.harugon.autolyrics.BuildConfig
 import io.github.harugon.autolyrics.R
 import io.github.harugon.autolyrics.core.playback.MediaAccessService
 import io.github.harugon.autolyrics.widget.CarDiagnostics
@@ -132,7 +133,11 @@ fun AppRoot(container: AppContainer) {
                 }
                 Tab.CAR -> {
                     val conditions by container.carConditions.collectAsStateWithLifecycle()
-                    CarScreen(conditions) { CarDiagnostics.collect(context) }
+                    CarScreen(
+                        conditions,
+                        testLyrics = settings.carLyricsTest.takeIf { BuildConfig.CAR_LYRICS_TEST },
+                        onTestLyrics = { on -> scope.launch { container.settingsStore.update { it.copy(carLyricsTest = on) } } },
+                    ) { CarDiagnostics.collect(context) }
                 }
             }
         }

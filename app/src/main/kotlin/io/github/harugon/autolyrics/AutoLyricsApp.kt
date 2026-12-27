@@ -72,7 +72,9 @@ class AppContainer(private val context: Context) {
     /** 接続状態が確認できるまでは、歌詞を含まない内容から始める。 */
     val widgetContent: StateFlow<WidgetContent> = WidgetContents.flow(
         session = coordinator.session,
-        mode = carConditions.map(CarSafety::widgetMode).distinctUntilChanged(),
+        mode = combine(carConditions, settingsStore.settings) { car, s ->
+            CarSafety.widgetMode(car.copy(testing = BuildConfig.CAR_LYRICS_TEST && s.carLyricsTest))
+        }.distinctUntilChanged(),
         animated = combine(settings, widgetAnimation) { s, available -> s.animationEnabled && available }
             .distinctUntilChanged(),
         elapsedMs = SystemClock::elapsedRealtime,

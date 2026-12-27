@@ -23,6 +23,8 @@ data class AppSettings(
     /** 現在行の前後に表示する行数。 */
     val contextLines: Int = 4,
     val animationEnabled: Boolean = true,
+    /** 車に接続中も歌詞を表示する。テスト用ビルドでだけ使う。 */
+    val carLyricsTest: Boolean = true,
 ) {
     companion object {
         val TEXT_SCALE_RANGE = 0.8f..1.6f
@@ -43,6 +45,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
             prefs[TEXT_SCALE] = next.textScale.coerceIn(AppSettings.TEXT_SCALE_RANGE)
             prefs[CONTEXT_LINES] = next.contextLines.coerceIn(AppSettings.CONTEXT_LINES_RANGE)
             prefs[ANIMATION] = next.animationEnabled
+            prefs[CAR_TEST] = next.carLyricsTest
         }
     }
 
@@ -54,6 +57,7 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
             textScale = this[TEXT_SCALE] ?: default.textScale,
             contextLines = this[CONTEXT_LINES] ?: default.contextLines,
             animationEnabled = this[ANIMATION] ?: default.animationEnabled,
+            carLyricsTest = this[CAR_TEST] ?: default.carLyricsTest,
         )
     }
 
@@ -63,5 +67,6 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         val TEXT_SCALE = floatPreferencesKey("text_scale")
         val CONTEXT_LINES = intPreferencesKey("context_lines")
         val ANIMATION = booleanPreferencesKey("animation_enabled")
+        val CAR_TEST = booleanPreferencesKey("car_lyrics_test")
     }
 }
