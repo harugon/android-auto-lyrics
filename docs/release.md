@@ -1,6 +1,6 @@
 # 配信とFirebase
 
-mainにマージすると、GitHub Actions（`.github/workflows/release.yml`）がテスト、署名、[Firebase App Distribution](https://firebase.google.com/docs/app-distribution)への配信を行う。テスターはApp Distributionからインストールし、その後の更新はアプリの起動時か、設定の「更新を確認」から行う。
+mainにマージすると、GitHub Actions（`.github/workflows/release.yml`）がテスト、署名、[Firebase App Distribution](https://firebase.google.com/docs/app-distribution)への配信を行う。同じ署名済みAPKは、GitHub Releasesにも置く。テスターはApp Distributionからインストールし、その後の更新はアプリの起動時か、設定の「更新を確認」から行う。ReleasesのAPKは、App Distributionを使わないときの入手先になる。
 
 | ビルド | 用途 | 車載の全画面の歌詞 | アプリ内の更新 |
 |---|---|---|---|
@@ -8,7 +8,7 @@ mainにマージすると、GitHub Actions（`.github/workflows/release.yml`）�
 | `beta` | mainへのマージで配信する版 | あり | あり |
 | `release` | Google Playなどでの公開用。自動配信はしない | なし | なし |
 
-IDはすべて`com.harugon.autolyrics`。`debug`と`beta`は署名が違うため、入れ替えるときは先にアンインストールする。バージョンコードはGitHub Actionsの実行番号。
+IDはすべて`com.harugon.autolyrics`。`debug`と`beta`は署名が違うため、入れ替えるときは先にアンインストールする。バージョンコードはGitHub Actionsの実行番号。バージョン名は`0.2.<実行番号>`。
 
 ## 初期設定（最初の1回）
 
@@ -35,7 +35,7 @@ IDはすべて`com.harugon.autolyrics`。`debug`と`beta`は署名が違うた�
 6. FirebaseコンソールでApp Distributionを開き、「始める」を押す。
 7. リポジトリのSettings → Secrets and variables → Actions → Variablesに、`LRCLIB_CONTACT`として公開してよいURLか連絡先を登録する。LRCLIBに送るUser-Agentに入る。
 
-秘密の値はGitHubのSecretsにだけ置き、リポジトリには入れない。登録するSecretsは`GOOGLE_SERVICES_JSON`、`FIREBASE_SERVICE_ACCOUNT`、`SIGNING_KEYSTORE_BASE64`、`SIGNING_PASSWORD`の4つ。足りなければ、配信は何が足りないかを表示して止まる。
+秘密の値はGitHubのSecretsにだけ置き、リポジトリには入れない。登録するSecretsは`GOOGLE_SERVICES_JSON`、`FIREBASE_SERVICE_ACCOUNT`、`SIGNING_KEYSTORE_BASE64`、`SIGNING_PASSWORD`の4つ。足りなければ、配信は何が足りないかを表示して止まる。GitHub Releasesに上げるのは署名済みのbeta APKだけで、署名鍵、パスワード、`google-services.json`、サービスアカウントの鍵は上げない。
 
 組織の設定でサービスアカウントの鍵を作れない場合、スクリプトはその段階で止まる。
 
@@ -54,6 +54,12 @@ IDはすべて`com.harugon.autolyrics`。`debug`と`beta`は署名が違うた�
 | App Distribution | インストールと更新 | `testers`グループにテスターを追加する |
 
 App Checkが守るのはFirebaseのサービスで、LRCLIBは対象外。今のアプリには自前のサーバーやデータベースがないため、効果は限られる。
+
+## GitHub Releases
+
+Firebaseへの配信が終わると、同じワークフローが署名済みのbeta APKをGitHub Releasesへ上げる。タグは`v0.2.<実行番号>`、リリース名は`Auto Lyrics 0.2.<実行番号>`、資産名は`auto-lyrics-0.2.<実行番号>-beta.apk`。実行番号はバージョンコードと同じ`GITHUB_RUN_NUMBER`。
+
+同じワークフロー実行をやり直すと、実行番号は変わらない。そのときは新しいリリースを作らず、同じタグの資産と説明を差し替える。ワークフローの権限は、リリース作成に必要な`contents: write`だけ。
 
 ## Firebaseに送らないもの
 

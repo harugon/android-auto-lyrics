@@ -30,7 +30,7 @@ LRCLIBはクライアントの識別を求めています。配布するビル�
 
 ## 配信
 
-mainにマージすると、署名したアプリをFirebase App Distributionへ自動で配信します。インストールも更新もここから行います。初期設定とFirebaseの各機能の使い方は[docs/release.md](docs/release.md)にあります。
+mainにマージすると、署名したアプリをFirebase App Distributionへ自動で配信し、同じAPKをGitHub Releasesにも置きます。インストールと更新はApp Distributionから行います。初期設定とFirebaseの各機能の使い方は[docs/release.md](docs/release.md)にあります。
 
 ## 構成
 
