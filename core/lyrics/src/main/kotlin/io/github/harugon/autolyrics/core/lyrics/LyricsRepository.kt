@@ -66,7 +66,7 @@ class LyricsRepository(
                 ApiResult.NotFound -> Unit
                 is ApiResult.Failure -> return LyricsOutcome.Failed(result.reason, result.retryAfterMs)
             }
-            acceptedSynced(track, candidates)?.let { return it }
+            acceptedWithWords(track, candidates)?.let { return it }
         }
 
         when (val result = api.search(track.title, artist)) {
@@ -92,9 +92,10 @@ class LyricsRepository(
         }
     }
 
-    private fun acceptedSynced(track: Track, candidates: List<LyricsRecord>): LyricsOutcome? =
+    /** 完全一致でも単語タイミングがなければ、同じ録音の別登録を検索で探す。 */
+    private fun acceptedWithWords(track: Track, candidates: List<LyricsRecord>): LyricsOutcome? =
         (CandidateMatcher.decide(track, candidates) as? MatchDecision.Accepted)
-            ?.takeIf { it.record.hasSynced }
+            ?.takeIf { it.record.hasWords }
             ?.let { LyricsOutcome.Found(it.record) }
 
     /** 途中で通信に失敗しても、確定できる候補があればそれを使う。 */

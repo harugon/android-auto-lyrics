@@ -15,7 +15,8 @@ internal fun record(
     synced: String? = "[00:01.00]line $id",
     plain: String? = "line $id",
     instrumental: Boolean = false,
-) = LyricsRecord(id, title, artist, album, durationMs, instrumental, synced, plain)
+    words: String? = null,
+) = LyricsRecord(id, title, artist, album, durationMs, instrumental, synced, plain, words)
 
 class CandidateMatcherTest {
     private val track = Track("player", "Demo Song", "Demo Artist", "Demo Album", 180_000)

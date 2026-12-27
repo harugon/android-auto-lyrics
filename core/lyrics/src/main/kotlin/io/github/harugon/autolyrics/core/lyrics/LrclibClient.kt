@@ -146,6 +146,8 @@ private data class LrclibDto(
     val instrumental: Boolean = false,
     val syncedLyrics: String? = null,
     val plainLyrics: String? = null,
+    val hasWordSync: Boolean = false,
+    val lyricsfile: String? = null,
 ) {
     fun toRecord() = LyricsRecord(
         lrclibId = id,
@@ -156,5 +158,6 @@ private data class LrclibDto(
         instrumental = instrumental,
         syncedLyrics = syncedLyrics,
         plainLyrics = plainLyrics,
+        wordLyrics = lyricsfile?.takeIf { hasWordSync },
     )
 }

@@ -82,6 +82,7 @@ object CandidateMatcher {
 
     private val LyricsRecord.contentRank: Int
         get() = when {
+            hasWords -> 4
             hasSynced -> 3
             hasPlain -> 2
             instrumental -> 1

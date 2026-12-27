@@ -1,5 +1,7 @@
 package io.github.harugon.autolyrics.core.storage
 
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -28,7 +30,7 @@ class StorageTest {
     ).build()
     private val store = RoomLyricsStore(db.dao(), { ++now }, maxEntries = 3)
     private fun found(id: Long) = CachedLyrics(
-        CacheKind.FOUND, LyricsRecord(id, "曲", "歌手", null, 180_000, false, "[00:01.00]あ", null), 99,
+        CacheKind.FOUND, LyricsRecord(id, "曲", "歌手", null, 180_000, false, "[00:01.00]あ", null, "words"), 99,
     )
 
     @Test
@@ -65,5 +67,31 @@ class StorageTest {
         assertEquals(AppSettings("p", ThemeMode.DARK, 1.6f, 0), settings.settings.first())
         settings.update { it.copy(playerPackage = null) }
         assertNull(settings.settings.first().playerPackage)
+    }
+
+    @Test
+    fun `古いデータベースから移行しても選択と補正を保つ`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.getDatabasePath("lyrics.db").apply { parentFile!!.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use {
+            it.execSQL(
+                "CREATE TABLE lyrics_cache (trackKey TEXT NOT NULL, kind TEXT NOT NULL, lrclibId INTEGER, title TEXT, " +
+                    "artist TEXT, album TEXT, durationMs INTEGER, instrumental INTEGER NOT NULL, syncedLyrics TEXT, " +
+                    "plainLyrics TEXT, expiresAtMs INTEGER NOT NULL, lastUsedAtMs INTEGER NOT NULL, PRIMARY KEY(trackKey))",
+            )
+            it.execSQL("CREATE INDEX index_lyrics_cache_lastUsedAtMs ON lyrics_cache (lastUsedAtMs)")
+            it.execSQL(
+                "CREATE TABLE user_match (trackKey TEXT NOT NULL, selectedLrclibId INTEGER, offsetMs INTEGER NOT NULL, " +
+                    "updatedAtMs INTEGER NOT NULL, PRIMARY KEY(trackKey))",
+            )
+            it.execSQL("INSERT INTO lyrics_cache VALUES ('a','FOUND',1,'曲','歌手',NULL,1000,0,'x',NULL,99,1)")
+            it.execSQL("INSERT INTO user_match VALUES ('a', 7, -200, 1)")
+            it.version = 1
+        }
+        val migrated = RoomLyricsStore.create(context)
+        assertEquals(UserMatch(7, -200), migrated.userMatch("a").first())
+        assertNull(migrated.cached("a"))
+        migrated.saveCache("a", found(1))
+        assertEquals(found(1), migrated.cached("a"))
     }
 }

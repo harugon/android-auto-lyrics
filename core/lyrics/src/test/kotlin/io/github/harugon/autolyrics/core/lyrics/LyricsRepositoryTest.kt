@@ -15,8 +15,8 @@ class LyricsRepositoryTest {
 
     @Test
     fun `取得した歌詞は期限までキャッシュを使う`() = runTest {
-        api.onGet = { ApiResult.Success(record(1)) }
-        assertEquals(LyricsOutcome.Found(record(1)), repository.resolve(track))
+        api.onGet = { ApiResult.Success(record(1, words = "x")) }
+        assertEquals(LyricsOutcome.Found(record(1, words = "x")), repository.resolve(track))
         repository.resolve(track)
         assertEquals(1, api.calls.size)
         now = LyricsRepository.FOUND_TTL_MS + 1
@@ -66,11 +66,11 @@ class LyricsRepositoryTest {
 
     @Test
     fun `期限切れでも通信できなければ取得済みの歌詞を使う`() = runTest {
-        api.onGet = { ApiResult.Success(record(1)) }
+        api.onGet = { ApiResult.Success(record(1, words = "x")) }
         repository.resolve(track)
         now = LyricsRepository.FOUND_TTL_MS + 1
         api.onGet = { ApiResult.Failure(FailureReason.OFFLINE) }
-        assertEquals(LyricsOutcome.Found(record(1)), repository.resolve(track))
+        assertEquals(LyricsOutcome.Found(record(1, words = "x")), repository.resolve(track))
         assertEquals(
             LyricsOutcome.Failed(FailureReason.OFFLINE, null),
             repository.resolve(track.copy(title = "Other")),
@@ -79,7 +79,7 @@ class LyricsRepositoryTest {
 
     @Test
     fun `手動選択は自動判定より優先し、削除済みなら自動検索に戻す`() = runTest {
-        api.onGet = { ApiResult.Success(record(1)) }
+        api.onGet = { ApiResult.Success(record(1, words = "x")) }
         repository.resolve(track)
         repository.select(track, record(9, title = "Different"))
         assertEquals(LyricsOutcome.Found(record(9, title = "Different")), repository.resolve(track))
@@ -90,6 +90,20 @@ class LyricsRepositoryTest {
 
         store.cache.clear()
         api.onId = { ApiResult.NotFound }
+        assertEquals(LyricsOutcome.Found(record(1, words = "x")), repository.resolve(track))
+    }
+
+    @Test
+    fun `同じ録音に単語タイミング付きの登録があれば優先する`() = runTest {
+        api.onGet = { ApiResult.Success(record(1)) }
+        api.onSearch = { _, _ -> ApiResult.Success(listOf(record(2, album = "Best", words = "x"), record(3, artist = "Cover", words = "x"))) }
+        assertEquals(LyricsOutcome.Found(record(2, album = "Best", words = "x")), repository.resolve(track))
+    }
+
+    @Test
+    fun `単語タイミングの検索に失敗しても行同期の歌詞を使う`() = runTest {
+        api.onGet = { ApiResult.Success(record(1)) }
+        api.onSearch = { _, _ -> ApiResult.Failure(FailureReason.OFFLINE) }
         assertEquals(LyricsOutcome.Found(record(1)), repository.resolve(track))
     }
 }

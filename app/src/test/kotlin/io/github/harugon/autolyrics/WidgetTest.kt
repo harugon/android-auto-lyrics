@@ -3,6 +3,7 @@ package io.github.harugon.autolyrics
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -13,8 +14,10 @@ import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.test.core.app.ApplicationProvider
 import androidx.glance.GlanceTheme
+import io.github.harugon.autolyrics.core.lyrics.LyricFlow
 import io.github.harugon.autolyrics.core.lyrics.Notice
 import io.github.harugon.autolyrics.core.lyrics.WidgetContent
+import io.github.harugon.autolyrics.core.model.LyricLine
 import io.github.harugon.autolyrics.core.storage.AppSettings
 import io.github.harugon.autolyrics.widget.WidgetBody
 import io.github.harugon.autolyrics.widget.WidgetLayout
@@ -51,10 +54,10 @@ class WidgetTest {
         ),
     )
 
-    private suspend fun render(name: String, content: WidgetContent, width: Int, height: Int, settings: AppSettings): View {
+    private suspend fun render(name: String, content: WidgetContent, width: Int, height: Int, settings: AppSettings, onFailed: () -> Unit = {}): View {
         val size = DpSize(width.dp, height.dp)
         val remoteViews = GlanceRemoteViews()
-            .compose(context, size) { GlanceTheme { WidgetBody(content, settings) } }.remoteViews
+            .compose(context, size) { GlanceTheme { WidgetBody(content, settings, onFailed) } }.remoteViews
         val density = context.resources.displayMetrics.density
         val (w, h) = (width * density).toInt() to (height * density).toInt()
         val parent = FrameLayout(context)
@@ -126,6 +129,29 @@ class WidgetTest {
             v.hasOnClickListeners() || (v is ViewGroup && (0 until v.childCount).any { clickable(v.getChildAt(it)) })
         assertFalse(clickable(root))
         assertTrue(clickable(render("phone", lyrics, 260, 230, AppSettings())))
+    }
+
+    @Test
+    fun `動く歌詞はホストに描かせ、車に接続中は区間が渡っても使わない`() = runTest {
+        // プレーヤーが使う仮想の時計を、アプリのコードが読む実際の時計に合わせる。
+        SystemClock.setCurrentTimeMillis(System.currentTimeMillis())
+        val now = SystemClock.elapsedRealtime()
+        val flow = LyricFlow(listOf(LyricLine(0, "一"), LyricLine(60_000, "二")), 5_000, now, 1f, 50_000)
+        var failed = false
+        val moving = render("flow-glance", lyrics.copy(flow = flow), 260, 230, AppSettings()) { failed = true }
+        assertFalse(failed)
+        assertTrue(texts(moving).isEmpty())
+        val bitmap = Bitmap.createBitmap(moving.width, moving.height, Bitmap.Config.ARGB_8888)
+        moving.draw(Canvas(bitmap))
+        val ink = (70 until bitmap.height).sumOf { y -> (0 until bitmap.width).count { x -> bitmap.getPixel(x, y) and 0xFF < 100 } }
+        assertTrue("$ink", ink > 20)
+        fun players(v: View): Int = (if (v.javaClass.simpleName == "RemoteComposePlayer") 1 else 0) +
+            ((v as? ViewGroup)?.let { g -> (0 until g.childCount).sumOf { players(g.getChildAt(it)) } } ?: 0)
+        assertEquals(1, players(moving))
+
+        val car = render("flow-car", lyrics.copy(lines = null, flow = flow, restricted = true), 260, 230, AppSettings())
+        assertEquals(0, players(car))
+        assertEquals(listOf(lyrics.title, lyrics.artist), texts(car).map { it.text.toString() })
     }
 
     @Test

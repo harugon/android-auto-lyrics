@@ -53,6 +53,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
+    implementation(libs.remote.creation)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

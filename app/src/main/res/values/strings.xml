@@ -85,7 +85,7 @@
     <string name="theme_contrast">高コントラスト</string>
     <string name="text_scale">歌詞の文字サイズ %1$d%%</string>
     <string name="context_lines">前後の行数 %1$d</string>
-    <string name="animation">行の切り替えを滑らかにする</string>
+    <string name="animation">歌詞を滑らかに流す</string>
     <string name="section_data">データ</string>
     <string name="data_explanation">LRCLIBに送るのは、検索に必要な曲名・アーティスト・アルバム・曲の長さだけです。取得した歌詞は端末内に最大500曲まで保存します。</string>
     <string name="clear_cache">歌詞キャッシュを消去</string>

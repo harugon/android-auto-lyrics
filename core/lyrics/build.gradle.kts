@@ -19,6 +19,7 @@ dependencies {
     api(libs.coroutines.core)
     implementation(libs.okhttp)
     implementation(libs.serialization.json)
+    implementation(libs.snakeyaml)
 
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)

@@ -1,11 +1,16 @@
 package io.github.harugon.autolyrics.widget
 
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import android.widget.RemoteViews
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.unit.DpSize
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -15,6 +20,7 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
@@ -24,6 +30,7 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.color.ColorProviders
 import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -31,6 +38,8 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.material3.ColorProviders
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -39,30 +48,32 @@ import io.github.harugon.autolyrics.R
 import io.github.harugon.autolyrics.appContainer
 import io.github.harugon.autolyrics.core.lyrics.Notice
 import io.github.harugon.autolyrics.core.lyrics.WidgetContent
+import io.github.harugon.autolyrics.core.model.LyricMotion
 import io.github.harugon.autolyrics.core.storage.AppSettings
 import io.github.harugon.autolyrics.core.storage.ThemeMode
 import io.github.harugon.autolyrics.ui.HighContrastColors
 import io.github.harugon.autolyrics.ui.colorSchemeFor
+import kotlin.math.roundToInt
 
 class LyricsWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = LyricsWidget()
 }
 
 class LyricsWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(SIZES)
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val container = context.appContainer
         provideContent {
             val content by container.widgetContent.collectAsState()
             val settings by container.settings.collectAsState()
-            WidgetTheme(settings.theme) { WidgetBody(content, settings) }
+            val configuration by container.configuration.collectAsState()
+            key(configuration) {
+                WidgetTheme(settings.theme) {
+                    WidgetBody(content, settings) { container.widgetAnimation.value = false }
+                }
+            }
         }
-    }
-
-    companion object {
-        /** 小型の1行から、前後を含む最大3行まで。表示要素は[WidgetLayout]が高さから決める。 */
-        internal val SIZES = setOf(50, 90, 120, 180, 230).map { DpSize(110.dp, it.dp) }.toSet()
     }
 }
 
@@ -79,7 +90,60 @@ private fun WidgetTheme(mode: ThemeMode, content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun WidgetBody(content: WidgetContent, settings: AppSettings) {
+internal fun WidgetBody(content: WidgetContent, settings: AppSettings, onDocumentFailed: () -> Unit = {}) {
+    val document = if (content.flow == null || content.restricted) null else document(content, settings, onDocumentFailed)
+    if (document != null) FlowingBody(content, document) else StaticBody(content, settings)
+}
+
+/** ホスト側で動く歌詞。文字を含むすべてを[LyricsDocument]が描く。 */
+@Composable
+private fun FlowingBody(content: WidgetContent, document: RemoteViews) = Box(
+    GlanceModifier
+        .fillMaxSize()
+        .appWidgetBackground()
+        .background(GlanceTheme.colors.widgetBackground)
+        .cornerRadius(android.R.dimen.system_app_widget_background_radius)
+        .clickable(actionStartActivity<MainActivity>())
+        .semantics { contentDescription = listOfNotNull(content.title, content.artist).joinToString(" — ") },
+) {
+    AndroidRemoteViews(document, GlanceModifier.fillMaxSize())
+}
+
+@Composable
+private fun document(content: WidgetContent, settings: AppSettings, onFailed: () -> Unit): RemoteViews? {
+    val context = LocalContext.current
+    val size = LocalSize.current
+    val colors = GlanceTheme.colors
+    val flow = content.flow ?: return null
+    return remember(content, settings, size, colors) {
+        val metrics = context.resources.displayMetrics
+        val style = DocumentStyle(
+            width = (size.width.value * metrics.density).roundToInt(),
+            height = (size.height.value * metrics.density).roundToInt(),
+            density = metrics.density,
+            densityDpi = metrics.densityDpi,
+            fontScale = context.resources.configuration.fontScale,
+            textScale = settings.textScale,
+            contextLines = settings.contextLines,
+            background = colors.widgetBackground.getColor(context).toArgb(),
+            foreground = colors.onSurface.getColor(context).toArgb(),
+            secondary = colors.onSurfaceVariant.getColor(context).toArgb(),
+            dim = if (settings.theme == ThemeMode.HIGH_CONTRAST) 0.62f else LyricMotion.DIM_ALPHA,
+        )
+        // 区間の基準時刻を、ホストと共有できる時計（壁時計）に直す。
+        val wallClock = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - flow.atElapsedMs)
+        try {
+            LyricsDocument.remoteViews(LyricsDocument.create(flow, content.title.orEmpty(), content.artist, style, wallClock))
+        } catch (e: RuntimeException) {
+            Log.w("LyricsWidget", "document failed: ${e.javaClass.simpleName}")
+            onFailed()
+            null
+        }
+    }
+}
+
+@Composable
+private fun StaticBody(content: WidgetContent, settings: AppSettings) {
     val context = LocalContext.current
     val height = LocalSize.current.height.value
     val fontScale = context.resources.configuration.fontScale

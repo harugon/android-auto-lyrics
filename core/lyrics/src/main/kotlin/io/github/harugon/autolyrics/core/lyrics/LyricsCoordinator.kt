@@ -157,9 +157,9 @@ class LyricsCoordinator(
     }
 
     private fun LyricsRecord.toStatus(): LyricsStatus {
-        val timeline = syncedLyrics?.let(LrcParser::parse)
+        val timeline = LyricsTimelines.of(this)
         return when {
-            timeline != null && timeline.lines.any { it.text.isNotEmpty() } -> LyricsStatus.Synced(this, timeline)
+            timeline != null -> LyricsStatus.Synced(this, timeline)
             hasPlain -> LyricsStatus.PlainOnly(this)
             instrumental -> LyricsStatus.Instrumental(this)
             else -> LyricsStatus.NotFound

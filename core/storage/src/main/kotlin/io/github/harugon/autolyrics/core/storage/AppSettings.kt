@@ -21,12 +21,12 @@ data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val textScale: Float = 1f,
     /** 現在行の前後に表示する行数。 */
-    val contextLines: Int = 2,
+    val contextLines: Int = 4,
     val animationEnabled: Boolean = true,
 ) {
     companion object {
         val TEXT_SCALE_RANGE = 0.8f..1.6f
-        val CONTEXT_LINES_RANGE = 0..4
+        val CONTEXT_LINES_RANGE = 0..6
     }
 }
 

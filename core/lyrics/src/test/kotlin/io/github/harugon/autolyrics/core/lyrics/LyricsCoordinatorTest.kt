@@ -49,7 +49,7 @@ class LyricsCoordinatorTest {
         source.value = playing("B")
         runCurrent()
         assertEquals(LyricsStatus.Searching, c.session.value.status)
-        advanceTimeBy(600)
+        advanceTimeBy(800)
         assertEquals("B", c.session.value.recordTitle)
         advanceTimeBy(10_000)
         assertEquals("B", c.session.value.recordTitle)
@@ -72,7 +72,7 @@ class LyricsCoordinatorTest {
             source.value = playing("C", position = it * 1_000L)
             advanceTimeBy(500)
         }
-        assertEquals(listOf("get:C"), api.calls)
+        assertEquals(listOf("get:C", "search:C/Demo Artist"), api.calls)
         assertEquals("C", c.session.value.recordTitle)
     }
 
@@ -115,7 +115,7 @@ class LyricsCoordinatorTest {
         assertTrue(c.refresh())
         assertFalse(c.refresh())
         advanceTimeBy(1_000)
-        assertEquals(2, api.calls.size)
+        assertEquals(2, api.calls.count { it.startsWith("get") })
 
         c.setOffset(track("A"), 99_999)
         runCurrent()
@@ -141,6 +141,7 @@ class LyricsCoordinatorTest {
 
     // ---- 表示内容 ----
 
+    private val still = MutableStateFlow(false)
     private val lrc = "[00:10.00]一\n[00:14.50]二\n[00:19.25]三"
     private fun session(snapshot: PlaybackSnapshot, offsetMs: Long = 0) = LyricsSession(
         PlaybackSource.Active(track("A"), snapshot),
@@ -153,7 +154,7 @@ class LyricsCoordinatorTest {
         val session = MutableStateFlow(session(PlaybackSnapshot(PlayState.PLAYING, 9_000, 1_000, 2f)))
         val times = mutableListOf<Pair<Long, String?>>()
         backgroundScope.launch {
-            WidgetContents.flow(session, MutableStateFlow(WidgetMode.SYNCED_LYRICS)) { testScheduler.currentTime + 1_000 }
+            WidgetContents.flow(session, MutableStateFlow(WidgetMode.SYNCED_LYRICS), still) { testScheduler.currentTime + 1_000 }
                 .collect { times += testScheduler.currentTime to it.lines?.current }
         }
         advanceTimeBy(60_000)
@@ -165,7 +166,7 @@ class LyricsCoordinatorTest {
         val session = MutableStateFlow(session(PlaybackSnapshot(PlayState.PLAYING, 19_500, 1)))
         val out = mutableListOf<String?>()
         backgroundScope.launch {
-            WidgetContents.flow(session, MutableStateFlow(WidgetMode.SYNCED_LYRICS)) { testScheduler.currentTime + 1 }
+            WidgetContents.flow(session, MutableStateFlow(WidgetMode.SYNCED_LYRICS), still) { testScheduler.currentTime + 1 }
                 .collect { out += it.lines?.current }
         }
         runCurrent()
@@ -181,7 +182,7 @@ class LyricsCoordinatorTest {
         val session = MutableStateFlow(session(PlaybackSnapshot(PlayState.PLAYING, 0, 1)))
         val mode = MutableStateFlow(WidgetMode.TRACK_ONLY)
         val out = mutableListOf<WidgetContent>()
-        backgroundScope.launch { WidgetContents.flow(session, mode) { testScheduler.currentTime + 1 }.toList(out) }
+        backgroundScope.launch { WidgetContents.flow(session, mode, MutableStateFlow(true)) { testScheduler.currentTime + 1 }.toList(out) }
         advanceTimeBy(60_000)
         assertEquals(listOf(WidgetContent("A", "Demo Artist", restricted = true)), out)
 
@@ -189,9 +190,11 @@ class LyricsCoordinatorTest {
         mode.value = WidgetMode.SYNCED_LYRICS
         runCurrent()
         assertEquals("三", out.last().lines?.current)
+        assertTrue(out.last().flow != null)
         mode.value = WidgetMode.TRACK_ONLY
         runCurrent()
         assertNull(out.last().lines)
+        assertNull(out.last().flow)
     }
 
     @Test
@@ -204,5 +207,33 @@ class LyricsCoordinatorTest {
         val short = s.copy(source = (s.source as PlaybackSource.Active).let { it.copy(track = it.track.copy(durationMs = 16_000)) })
         assertEquals(SyncPosition(1, null), LyricsPresenter.position(short, 1))
         assertEquals(SyncPosition(1, 4_250), LyricsPresenter.position(s, 1))
+    }
+
+    @Test
+    fun `動く歌詞は区間単位で送り、位置の細かな通知では送り直さない`() = runTest {
+        val session = MutableStateFlow(session(PlaybackSnapshot(PlayState.PLAYING, 0, 1)))
+        val out = mutableListOf<Pair<Long, LyricFlow?>>()
+        backgroundScope.launch {
+            WidgetContents.flow(session, MutableStateFlow(WidgetMode.SYNCED_LYRICS), MutableStateFlow(true)) {
+                testScheduler.currentTime + 1
+            }.collect { out += testScheduler.currentTime to it.flow }
+        }
+        repeat(10) {
+            advanceTimeBy(1_000)
+            val now = testScheduler.currentTime
+            session.value = session(PlaybackSnapshot(PlayState.PLAYING, now + 30, now + 1))
+        }
+        runCurrent()
+        assertEquals(1, out.size)
+        assertEquals(45_000L, out[0].second!!.untilMs)
+        advanceTimeBy(15_000)
+        assertEquals(listOf(0L, 20_000L), out.map { it.first })
+
+        // シークと一時停止は直ちに反映する
+        session.value = session(PlaybackSnapshot(PlayState.PAUSED, 5_000, 1))
+        advanceTimeBy(60_000)
+        assertEquals(3, out.size)
+        assertEquals(0f, out[2].second!!.speed)
+        assertEquals(5_000L, out[2].second!!.positionMs)
     }
 }

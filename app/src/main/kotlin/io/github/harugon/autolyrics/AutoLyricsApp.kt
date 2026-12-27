@@ -2,6 +2,7 @@ package io.github.harugon.autolyrics
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.os.SystemClock
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.harugon.autolyrics.core.lyrics.LrclibClient
@@ -17,12 +18,15 @@ import io.github.harugon.autolyrics.core.playback.PlaybackMonitor
 import io.github.harugon.autolyrics.core.storage.AppSettings
 import io.github.harugon.autolyrics.core.storage.RoomLyricsStore
 import io.github.harugon.autolyrics.core.storage.SettingsStore
+import io.github.harugon.autolyrics.widget.LyricsDocument
 import io.github.harugon.autolyrics.widget.LyricsWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -35,6 +39,11 @@ class AutoLyricsApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.start()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        container.configuration.value = Configuration(newConfig)
     }
 }
 
@@ -54,10 +63,18 @@ class AppContainer(private val context: Context) {
     val carConditions: StateFlow<CarConditions> =
         CarLinkMonitor(context).conditions.stateIn(scope, SharingStarted.Eagerly, CarConditions())
 
+    /** ウィジェット内のアニメーションを使えるか。描画プログラムを作れなかった場合は、以後は行単位の表示に戻す。 */
+    val widgetAnimation = MutableStateFlow(LyricsDocument.supported)
+
+    /** ウィジェットの色と文字サイズは生成時に決まるため、端末の表示設定が変わったら作り直す。 */
+    val configuration = MutableStateFlow(Configuration(context.resources.configuration))
+
     /** 接続状態が確認できるまでは、歌詞を含まない内容から始める。 */
     val widgetContent: StateFlow<WidgetContent> = WidgetContents.flow(
         session = coordinator.session,
         mode = carConditions.map(CarSafety::widgetMode).distinctUntilChanged(),
+        animated = combine(settings, widgetAnimation) { s, available -> s.animationEnabled && available }
+            .distinctUntilChanged(),
         elapsedMs = SystemClock::elapsedRealtime,
     ).stateIn(scope, SharingStarted.Eagerly, WidgetContent(restricted = true))
 
@@ -67,7 +84,7 @@ class AppContainer(private val context: Context) {
             MediaAccessService.connected,
             settingsStore.settings.map { it.playerPackage }.distinctUntilChanged(),
         )
-        LyricsWidgetUpdater(context, widgetContent, settings).start(scope)
+        LyricsWidgetUpdater(context, widgetContent, combine(settings, configuration, ::Pair)).start(scope)
     }
 
     private fun userAgent(): String {

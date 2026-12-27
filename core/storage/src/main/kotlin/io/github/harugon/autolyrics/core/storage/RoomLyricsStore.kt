@@ -25,7 +25,7 @@ class RoomLyricsStore internal constructor(
             record = row.lrclibId?.let {
                 LyricsRecord(
                     it, row.title.orEmpty(), row.artist.orEmpty(), row.album, row.durationMs,
-                    row.instrumental, row.syncedLyrics, row.plainLyrics,
+                    row.instrumental, row.syncedLyrics, row.plainLyrics, row.wordLyrics,
                 )
             },
             expiresAtMs = row.expiresAtMs,
@@ -38,6 +38,7 @@ class RoomLyricsStore internal constructor(
             CacheRow(
                 trackKey, entry.kind.name, record?.lrclibId, record?.title, record?.artist, record?.album,
                 record?.durationMs, record?.instrumental == true, record?.syncedLyrics, record?.plainLyrics,
+                record?.wordLyrics,
                 entry.expiresAtMs, now(),
             ),
             maxEntries,
@@ -63,7 +64,8 @@ class RoomLyricsStore internal constructor(
         const val MAX_ENTRIES = 500
 
         fun create(context: Context): RoomLyricsStore {
-            val db = Room.databaseBuilder(context, LyricsDatabase::class.java, "lyrics.db").build()
+            val db = Room.databaseBuilder(context, LyricsDatabase::class.java, "lyrics.db")
+                .addMigrations(MIGRATION_1_2).build()
             return RoomLyricsStore(db.dao(), System::currentTimeMillis)
         }
     }

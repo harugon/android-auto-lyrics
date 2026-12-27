@@ -9,6 +9,8 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "lyrics_cache")
@@ -23,6 +25,7 @@ internal data class CacheRow(
     val instrumental: Boolean,
     val syncedLyrics: String?,
     val plainLyrics: String?,
+    val wordLyrics: String?,
     val expiresAtMs: Long,
     @ColumnInfo(index = true) val lastUsedAtMs: Long,
 )
@@ -79,7 +82,15 @@ internal interface LyricsDao {
     }
 }
 
-@Database(entities = [CacheRow::class, UserMatchRow::class], version = 1, exportSchema = false)
+@Database(entities = [CacheRow::class, UserMatchRow::class], version = 2, exportSchema = false)
 internal abstract class LyricsDatabase : RoomDatabase() {
     abstract fun dao(): LyricsDao
+}
+
+/** 単語タイミングの列を追加する。古いキャッシュには単語情報がないため消し、選択と補正は残す。 */
+internal val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DELETE FROM lyrics_cache")
+        db.execSQL("ALTER TABLE lyrics_cache ADD COLUMN wordLyrics TEXT")
+    }
 }

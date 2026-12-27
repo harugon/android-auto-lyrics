@@ -17,10 +17,12 @@ import io.github.harugon.autolyrics.core.lyrics.ApiResult
 import io.github.harugon.autolyrics.core.lyrics.CandidateMatcher
 import io.github.harugon.autolyrics.core.lyrics.LrcParser
 import io.github.harugon.autolyrics.core.lyrics.LyricsSession
+import io.github.harugon.autolyrics.core.lyrics.LyricsTimelines
 import io.github.harugon.autolyrics.core.lyrics.LyricsStatus
 import io.github.harugon.autolyrics.core.model.CarConditions
 import io.github.harugon.autolyrics.core.model.CarLink
 import io.github.harugon.autolyrics.core.model.LyricsRecord
+import io.github.harugon.autolyrics.core.model.LyricsTimeline
 import io.github.harugon.autolyrics.core.model.PlayState
 import io.github.harugon.autolyrics.core.model.PlaybackSnapshot
 import io.github.harugon.autolyrics.core.model.PlaybackSource
@@ -56,7 +58,7 @@ class ScreensTest {
     private val track = Track("player", "デモトラック", "架空楽団", "見本集", 180_000)
     private fun record(id: Long, title: String = track.title, album: String = "見本集", durationMs: Long = 180_000) =
         LyricsRecord(id, title, "架空楽団", album, durationMs, false, lrc, lines.joinToString("\n"))
-    private fun session(positionMs: Long, status: LyricsStatus = LyricsStatus.Synced(record(1), LrcParser.parse(lrc))) =
+    private fun session(positionMs: Long, status: LyricsStatus = LyricsStatus.Synced(record(1), LyricsTimelines.normalize(LrcParser.parse(lrc).lines).let(::LyricsTimeline))) =
         LyricsSession(PlaybackSource.Active(track, PlaybackSnapshot(PlayState.PAUSED, positionMs, 1)), status, 300)
 
     private fun show(theme: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) =
