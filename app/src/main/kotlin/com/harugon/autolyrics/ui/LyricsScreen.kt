@@ -6,7 +6,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -55,6 +55,9 @@ import com.harugon.autolyrics.core.model.Track
 import com.harugon.autolyrics.core.playback.MediaCommand
 import com.harugon.autolyrics.core.storage.AppSettings
 
+/** 横向きで、曲名と操作を置く列の幅。 */
+private val SIDE_WIDTH = 256.dp
+
 @Composable
 fun LyricsScreen(
     session: LyricsSession,
@@ -84,24 +87,13 @@ fun LyricsScreen(
     }
 
     if (isWide() && track != null) {
-        // 高さが足りないので、操作を開いても歌詞が隠れないよう左右に分ける。
-        Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), Arrangement.spacedBy(32.dp)) {
-            Column(Modifier.weight(0.4f).fillMaxHeight().padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
-                // 操作を開くと、空いた高さに合わせて画像が縮む。
-                BoxWithConstraints(Modifier.weight(1f)) {
-                    val side = minOf(maxWidth, maxHeight)
-                    if (image != null && side >= 40.dp) {
-                        Image(
-                            image, null,
-                            Modifier.testTag("cover").size(side).clip(MaterialTheme.shapes.extraLarge),
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                }
-                TrackNames(track, titleLines = 1)
+        // 歌詞に高さと幅を回すため、曲名と操作は左の細い列にまとめる。操作を開いても歌詞は隠れない。
+        Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.width(SIDE_WIDTH).fillMaxHeight().padding(top = 16.dp), Arrangement.SpaceBetween) {
+                TrackHeader(track, image)
                 panel()
             }
-            lyrics(Modifier.weight(0.6f).fillMaxHeight())
+            lyrics(Modifier.weight(1f).fillMaxHeight())
         }
     } else {
         Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
@@ -159,9 +151,9 @@ private fun Modifier.fadeEdges() = graphicsLayer(compositingStrategy = Compositi
 /** 曲名とアーティスト。カバーアートがあれば左に添える。 */
 @Composable
 private fun TrackHeader(track: Track, image: ImageBitmap?, modifier: Modifier = Modifier) {
-    Row(modifier, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         image?.let {
-            Image(it, null, Modifier.size(64.dp).clip(MaterialTheme.shapes.large), contentScale = ContentScale.Crop)
+            Image(it, null, Modifier.testTag("cover").size(48.dp).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Crop)
         }
         TrackNames(track, titleLines = if (image == null) 2 else 1, Modifier.weight(1f))
     }

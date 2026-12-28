@@ -159,13 +159,20 @@ class ScreensTest {
     @Test
     @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
     fun `横向きでは、操作を開いても歌詞が見える`() {
-        show(ThemeMode.DARK) { Lyrics(session(20_000), cover = demoCover(track.key)) }
-        rule.onNodeWithText(lines[2]).assertIsDisplayed()
-        val image = rule.onNodeWithTag("cover").fetchSemanticsNode().boundsInRoot
-        assertTrue(image.bottom <= rule.onNodeWithText(track.title).fetchSemanticsNode().boundsInRoot.top)
+        val cover = demoCover(track.key)
+        rule.setContent {
+            AppTheme(ThemeMode.DARK) {
+                CoverTheme(cover.colors, moving = false) {
+                    Surface(color = Color.Transparent, contentColor = Color.White) { Lyrics(session(20_000), cover = cover) }
+                }
+            }
+        }
+        // 主役は歌詞。画像は小さく、歌詞の列が画面の半分より広い。
+        val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue(rule.onNodeWithTag("cover").fetchSemanticsNode().boundsInRoot.width < screen.width * 0.08f)
+        assertTrue(rule.onNodeWithText(lines[2]).fetchSemanticsNode().boundsInRoot.left < screen.width * 0.4f)
+        capture("landscape")
         rule.onNodeWithContentDescription("再生の操作を開く").performClick()
-        // 高さが残らないので、画像は曲名に重ならず消える。
-        rule.onNodeWithTag("cover").assertDoesNotExist()
         rule.onNodeWithText(lines[2]).assertIsDisplayed()
         rule.onNodeWithContentDescription("次の曲").assertIsDisplayed()
         rule.onNodeWithText("歌詞を選ぶ").performScrollTo().assertIsDisplayed()
