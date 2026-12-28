@@ -21,6 +21,7 @@ import com.harugon.autolyrics.core.storage.SettingsStore
 import com.harugon.autolyrics.firebase.FirebaseServices
 import com.harugon.autolyrics.firebase.LrclibMetrics
 import com.harugon.autolyrics.firebase.PushService
+import com.harugon.autolyrics.ui.Cover
 import com.harugon.autolyrics.widget.LyricsDocument
 import com.harugon.autolyrics.widget.LyricsWidgetUpdater
 import java.util.concurrent.TimeUnit
@@ -68,6 +69,11 @@ class AppContainer(private val context: Context) {
         settingsStore.settings.stateIn(scope, SharingStarted.Eagerly, AppSettings())
     val carConditions: StateFlow<CarConditions> =
         CarLinkMonitor(context).conditions.stateIn(scope, SharingStarted.Eagerly, CarConditions())
+
+    /** 再生中の曲のカバーアートと背景の色。画面が見ている間だけ作る。 */
+    val cover: StateFlow<Cover?> = playback.artwork
+        .map { it?.let(Cover::of) }
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** ウィジェット内のアニメーションを使えるか。描画プログラムを作れなかった場合は、以後は行単位の表示に戻す。 */
     val widgetAnimation = MutableStateFlow(LyricsDocument.supported)
