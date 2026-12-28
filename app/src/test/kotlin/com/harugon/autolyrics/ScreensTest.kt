@@ -13,6 +13,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -153,6 +154,22 @@ class ScreensTest {
         capture("cover")
         rule.onNodeWithContentDescription("再生の操作を開く").performClick()
         capture("cover-controls")
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun `横向きでは、操作を開いても歌詞が見える`() {
+        show(ThemeMode.DARK) { Lyrics(session(20_000), cover = demoCover(track.key)) }
+        rule.onNodeWithText(lines[2]).assertIsDisplayed()
+        val image = rule.onNodeWithTag("cover").fetchSemanticsNode().boundsInRoot
+        assertTrue(image.bottom <= rule.onNodeWithText(track.title).fetchSemanticsNode().boundsInRoot.top)
+        rule.onNodeWithContentDescription("再生の操作を開く").performClick()
+        // 高さが残らないので、画像は曲名に重ならず消える。
+        rule.onNodeWithTag("cover").assertDoesNotExist()
+        rule.onNodeWithText(lines[2]).assertIsDisplayed()
+        rule.onNodeWithContentDescription("次の曲").assertIsDisplayed()
+        rule.onNodeWithText("歌詞を選ぶ").performScrollTo().assertIsDisplayed()
+        capture("landscape-controls")
     }
 
     @Test

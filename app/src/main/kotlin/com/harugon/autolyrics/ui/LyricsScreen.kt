@@ -6,8 +6,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,6 +39,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,36 +69,79 @@ fun LyricsScreen(
     elapsedMs: () -> Long = SystemClock::elapsedRealtime,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        val track = session.track
-        if (track != null) {
-            // 前の曲の画像が残っている間は出さない。
-            TrackHeader(track, cover?.takeIf { it.trackKey == track.key }?.image, Modifier.padding(top = 16.dp, bottom = 12.dp))
-        }
-
-        val notice = LyricsPresenter.notice(session, elapsedMs())
-        val status = session.status
+    val track = session.track
+    // 前の曲の画像が残っている間は出さない。
+    val image = cover?.takeIf { it.trackKey == track?.key }?.image
+    val lyrics: @Composable (Modifier) -> Unit = { modifier ->
         // 読み上げでは取っ手が同じ操作を担うので、ここには意味を付けない。
         val tap = if (track == null) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { open = !open } }
-        Box(Modifier.weight(1f).fillMaxWidth().then(tap)) {
-            val body = Modifier.fillMaxSize()
-            when {
-                notice == null && status is LyricsStatus.Synced ->
-                    FlowingLyrics(session, status.timeline, settings, elapsedMs, body.fadeEdges())
-                notice == Notice.NO_PERMISSION && !accessGranted -> AccessRequest(onGrant, body)
-                status is LyricsStatus.PlainOnly -> PlainLyrics(
-                    stringResource(R.string.notice_plain),
-                    status.record.plainLyrics.orEmpty(),
-                    settings.textScale,
-                    body,
-                )
-                else -> Message(notice ?: Notice.SEARCHING, onChoose, body)
-            }
-        }
-
+        Box(modifier.then(tap)) { LyricsBody(session, settings, accessGranted, onGrant, onChoose, elapsedMs) }
+    }
+    val panel = @Composable {
         PlayerPanel(
             session, open, { open = it }, settings.animationEnabled, elapsedMs, onCommand, onChoose, onRefresh, onOffset,
         )
+    }
+
+    if (isWide() && track != null) {
+        // 高さが足りないので、操作を開いても歌詞が隠れないよう左右に分ける。
+        Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), Arrangement.spacedBy(32.dp)) {
+            Column(Modifier.weight(0.4f).fillMaxHeight().padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
+                // 操作を開くと、空いた高さに合わせて画像が縮む。
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val side = minOf(maxWidth, maxHeight)
+                    if (image != null && side >= 40.dp) {
+                        Image(
+                            image, null,
+                            Modifier.testTag("cover").size(side).clip(MaterialTheme.shapes.extraLarge),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                }
+                TrackNames(track, titleLines = 1)
+                panel()
+            }
+            lyrics(Modifier.weight(0.6f).fillMaxHeight())
+        }
+    } else {
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+            if (track != null) TrackHeader(track, image, Modifier.padding(top = 16.dp, bottom = 12.dp))
+            lyrics(Modifier.weight(1f).fillMaxWidth())
+            panel()
+        }
+    }
+}
+
+/** 横向きのスマートフォンやタブレットのように、左右に分けられる幅があるか。 */
+@Composable
+internal fun isWide(): Boolean {
+    val size = LocalWindowInfo.current.containerSize
+    return size.width > size.height && size.width >= with(LocalDensity.current) { 600.dp.toPx() }
+}
+
+@Composable
+private fun LyricsBody(
+    session: LyricsSession,
+    settings: AppSettings,
+    accessGranted: Boolean,
+    onGrant: () -> Unit,
+    onChoose: () -> Unit,
+    elapsedMs: () -> Long,
+) {
+    val notice = LyricsPresenter.notice(session, elapsedMs())
+    val status = session.status
+    val body = Modifier.fillMaxSize()
+    when {
+        notice == null && status is LyricsStatus.Synced ->
+            FlowingLyrics(session, status.timeline, settings, elapsedMs, body.fadeEdges())
+        notice == Notice.NO_PERMISSION && !accessGranted -> AccessRequest(onGrant, body)
+        status is LyricsStatus.PlainOnly -> PlainLyrics(
+            stringResource(R.string.notice_plain),
+            status.record.plainLyrics.orEmpty(),
+            settings.textScale,
+            body,
+        )
+        else -> Message(notice ?: Notice.SEARCHING, onChoose, body)
     }
 }
 
@@ -110,27 +158,32 @@ private fun Modifier.fadeEdges() = graphicsLayer(compositingStrategy = Compositi
 
 /** 曲名とアーティスト。カバーアートがあれば左に添える。 */
 @Composable
-internal fun TrackHeader(track: Track, image: ImageBitmap?, modifier: Modifier = Modifier) {
+private fun TrackHeader(track: Track, image: ImageBitmap?, modifier: Modifier = Modifier) {
     Row(modifier, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         image?.let {
             Image(it, null, Modifier.size(64.dp).clip(MaterialTheme.shapes.large), contentScale = ContentScale.Crop)
         }
-        Column(Modifier.weight(1f)) {
+        TrackNames(track, titleLines = if (image == null) 2 else 1, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun TrackNames(track: Track, titleLines: Int, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            track.title,
+            style = MaterialTheme.typography.titleLargeEmphasized,
+            maxLines = titleLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+        track.artist?.let {
             Text(
-                track.title,
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                maxLines = if (image == null) 2 else 1,
+                it,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            track.artist?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }

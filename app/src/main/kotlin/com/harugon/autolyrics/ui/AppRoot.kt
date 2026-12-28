@@ -16,8 +16,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -25,6 +29,9 @@ import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarDefaults
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailDefaults
+import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,82 +111,106 @@ fun AppRoot(container: AppContainer) {
     }
 
     BackHandler(enabled = tab != Tab.LYRICS) { tab = Tab.LYRICS }
+    val wide = isWide()
     CoverTheme(coverColors, moving = settings.animationEnabled && session.isPlaying) {
         Scaffold(
             containerColor = if (coverColors != null) Color.Transparent else MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
+            // 横向きではカメラの切り欠きも避ける。
+            contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
-                ShortNavigationBar(
-                    containerColor = if (coverColors != null) Color.Transparent else ShortNavigationBarDefaults.containerColor,
-                ) {
-                    Tab.entries.forEach {
-                        ShortNavigationBarItem(
-                            selected = tab == it,
-                            onClick = { tab = it },
-                            icon = { Icon(painterResource(it.icon), null) },
-                            label = { Text(stringResource(it.label)) },
-                        )
+                if (!wide) {
+                    ShortNavigationBar(
+                        containerColor = if (coverColors != null) Color.Transparent else ShortNavigationBarDefaults.containerColor,
+                    ) {
+                        Tab.entries.forEach {
+                            ShortNavigationBarItem(
+                                selected = tab == it,
+                                onClick = { tab = it },
+                                icon = { Icon(painterResource(it.icon), null) },
+                                label = { Text(stringResource(it.label)) },
+                            )
+                        }
                     }
                 }
             },
         ) { insets ->
-            Box(Modifier.padding(insets)) {
-                when (tab) {
-                    Tab.LYRICS -> LyricsScreen(
-                        session = session,
-                        settings = settings,
-                        cover = cover,
-                        accessGranted = granted,
-                        onGrant = { openAccessSettings(context) },
-                        onChoose = { choosing = true },
-                        onRefresh = {
-                            if (!container.coordinator.refresh()) toast(context, R.string.refresh_too_soon)
-                        },
-                        onOffset = { offset ->
-                            track?.let { container.scope.launch { container.coordinator.setOffset(it, offset) } }
-                        },
-                        onCommand = container.playback::send,
-                    )
-                    Tab.SETTINGS -> {
-                        val seen by container.playback.seenPackages.collectAsStateWithLifecycle()
-                        SettingsScreen(
-                            settings = settings,
-                            accessGranted = granted,
-                            seenPlayers = seen,
-                            onChange = { change -> container.scope.launch { container.settingsStore.update(change) } },
-                            onOpenAccess = { openAccessSettings(context) },
-                            notificationsAllowed = notifications,
-                            onAllowNotifications = { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                            onCheckUpdate = if (BuildConfig.IN_APP_UPDATE) {
-                                { container.firebase.checkForUpdate { toast(context, it.message()) } }
-                            } else {
-                                null
-                            },
-                            onPinWidget = { pinWidget(context) },
-                            onClearCache = {
-                                scope.launch {
-                                    container.lyricsStore.clearCache()
-                                    container.coordinator.reload()
-                                    toast(context, R.string.cleared)
-                                }
-                            },
-                            onClearMatches = {
-                                scope.launch {
-                                    container.lyricsStore.clearMatches()
-                                    container.lyricsStore.clearCache()
-                                    container.coordinator.reload()
-                                    toast(context, R.string.cleared)
-                                }
-                            },
-                        )
+            Row(Modifier.padding(insets)) {
+                if (wide) {
+                    WideNavigationRail(
+                        colors = WideNavigationRailDefaults.colors(containerColor = Color.Transparent),
+                        windowInsets = WindowInsets(),
+                        arrangement = Arrangement.Center,
+                    ) {
+                        Tab.entries.forEach {
+                            WideNavigationRailItem(
+                                selected = tab == it,
+                                onClick = { tab = it },
+                                icon = { Icon(painterResource(it.icon), null) },
+                                label = { Text(stringResource(it.label)) },
+                                railExpanded = false,
+                            )
+                        }
                     }
-                    Tab.CAR -> {
-                        val conditions by container.carConditions.collectAsStateWithLifecycle()
-                        CarScreen(
-                            conditions,
-                            testLyrics = settings.carLyricsTest.takeIf { BuildConfig.CAR_LYRICS_TEST },
-                            onTestLyrics = { on -> scope.launch { container.settingsStore.update { it.copy(carLyricsTest = on) } } },
-                        ) { CarDiagnostics.collect(context) }
+                }
+                Box(Modifier.weight(1f)) {
+                    when (tab) {
+                        Tab.LYRICS -> LyricsScreen(
+                            session = session,
+                            settings = settings,
+                            cover = cover,
+                            accessGranted = granted,
+                            onGrant = { openAccessSettings(context) },
+                            onChoose = { choosing = true },
+                            onRefresh = {
+                                if (!container.coordinator.refresh()) toast(context, R.string.refresh_too_soon)
+                            },
+                            onOffset = { offset ->
+                                track?.let { container.scope.launch { container.coordinator.setOffset(it, offset) } }
+                            },
+                            onCommand = container.playback::send,
+                        )
+                        Tab.SETTINGS -> {
+                            val seen by container.playback.seenPackages.collectAsStateWithLifecycle()
+                            SettingsScreen(
+                                settings = settings,
+                                accessGranted = granted,
+                                seenPlayers = seen,
+                                onChange = { change -> container.scope.launch { container.settingsStore.update(change) } },
+                                onOpenAccess = { openAccessSettings(context) },
+                                notificationsAllowed = notifications,
+                                onAllowNotifications = { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                                onCheckUpdate = if (BuildConfig.IN_APP_UPDATE) {
+                                    { container.firebase.checkForUpdate { toast(context, it.message()) } }
+                                } else {
+                                    null
+                                },
+                                onPinWidget = { pinWidget(context) },
+                                onClearCache = {
+                                    scope.launch {
+                                        container.lyricsStore.clearCache()
+                                        container.coordinator.reload()
+                                        toast(context, R.string.cleared)
+                                    }
+                                },
+                                onClearMatches = {
+                                    scope.launch {
+                                        container.lyricsStore.clearMatches()
+                                        container.lyricsStore.clearCache()
+                                        container.coordinator.reload()
+                                        toast(context, R.string.cleared)
+                                    }
+                                },
+                            )
+                        }
+                        Tab.CAR -> {
+                            val conditions by container.carConditions.collectAsStateWithLifecycle()
+                            CarScreen(
+                                conditions,
+                                testLyrics = settings.carLyricsTest.takeIf { BuildConfig.CAR_LYRICS_TEST },
+                                onTestLyrics = { on -> scope.launch { container.settingsStore.update { it.copy(carLyricsTest = on) } } },
+                            ) { CarDiagnostics.collect(context) }
+                        }
                     }
                 }
             }
