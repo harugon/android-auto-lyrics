@@ -8,26 +8,42 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import com.harugon.autolyrics.core.model.PlayState
 import com.harugon.autolyrics.core.model.PlaybackSource
 import com.harugon.autolyrics.core.model.SessionCandidate
 import com.harugon.autolyrics.core.model.SessionSelector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+
+/** 表示中のプレーヤーに送れる操作。 */
+enum class MediaCommand(internal val keyCode: Int) {
+    PLAY(KeyEvent.KEYCODE_MEDIA_PLAY),
+    PAUSE(KeyEvent.KEYCODE_MEDIA_PAUSE),
+    PREVIOUS(KeyEvent.KEYCODE_MEDIA_PREVIOUS),
+    NEXT(KeyEvent.KEYCODE_MEDIA_NEXT),
+}
 
 /**
  * 他アプリのMediaSessionを監視し、歌詞を表示する対象を1つ選ぶ。
  *
- * 読み取りだけを行い、再生の操作や独自のMediaSessionの作成はしない。状態はすべてメインスレッドで扱う。
+ * 再生の操作は、利用者がボタンを押したときに[send]で行うものだけ。独自のMediaSessionは作らない。
+ * 状態はすべてメインスレッドで扱う。
  */
 class PlaybackMonitor(private val context: Context) {
     private val manager = context.getSystemService(MediaSessionManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val sourceState = MutableStateFlow<PlaybackSource>(PlaybackSource.NoPermission)
+    private val artState = MutableStateFlow<ArtRequest?>(null)
     private val packagesState = MutableStateFlow<Set<String>>(emptySet())
     private val entries = LinkedHashMap<MediaSession.Token, Entry>()
     private var running = false
@@ -36,6 +52,22 @@ class PlaybackMonitor(private val context: Context) {
     private var playCounter = 0L
 
     val source: StateFlow<PlaybackSource> = sourceState
+
+    /**
+     * 選んだ曲のカバーアート。購読されている間だけ読み込む。
+     *
+     * 曲名が先に、画像が後から届くプレーヤーが多いため、画像がない場合は少し待ってからnullを流す。
+     * それまでは前の曲の値が残るので、曲との対応は[Artwork.trackKey]で確かめる。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val artwork: Flow<Artwork?> = artState
+        .transformLatest { request ->
+            val art = request?.let { r -> ArtworkLoader.load(context, r.metadata)?.let { Artwork(r.trackKey, it) } }
+            if (art == null) delay(ART_GRACE_MS)
+            emit(art)
+        }
+        .distinctUntilChanged { a, b -> a === b || (a != null && b != null && a.sameAs(b)) }
+        .flowOn(Dispatchers.IO)
 
     /** 起動後に見つかったプレーヤー。設定画面の選択肢に使う。 */
     val seenPackages: StateFlow<Set<String>> = packagesState
@@ -52,6 +84,18 @@ class PlaybackMonitor(private val context: Context) {
         }
         scope.launch(Dispatchers.Main.immediate) {
             accessConnected.collect { if (it) connect() else disconnect() }
+        }
+    }
+
+    /**
+     * 表示中のプレーヤーにメディアキーを送る。メインスレッドから呼ぶ。
+     *
+     * 端末全体ではなく対象のセッションに直接送るので、別のアプリが動き出すことはない。
+     */
+    fun send(command: MediaCommand) {
+        val controller = current?.let(entries::get)?.controller ?: return
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            controller.dispatchMediaButtonEvent(KeyEvent(action, command.keyCode))
         }
     }
 
@@ -92,6 +136,7 @@ class PlaybackMonitor(private val context: Context) {
     private fun publish() {
         if (!running) {
             sourceState.value = PlaybackSource.NoPermission
+            artState.value = null
             return
         }
         current = SessionSelector.select(
@@ -114,10 +159,16 @@ class PlaybackMonitor(private val context: Context) {
         } else {
             PlaybackSource.Active(track, entry.snapshot, entry.isAdvertisement)
         }
+        artState.value = entry?.art
     }
+
+    /** MediaMetadataの比較は画像の違いを見ないため、通知ごとに別の要求として扱う。 */
+    private class ArtRequest(val trackKey: String, val metadata: MediaMetadata)
 
     private inner class Entry(val controller: MediaController) : MediaController.Callback() {
         var track = controller.metadata?.toTrack(controller.packageName)
+            private set
+        var art = controller.metadata.toArtRequest()
             private set
         var isAdvertisement = controller.metadata?.isAdvertisement() == true
             private set
@@ -130,10 +181,16 @@ class PlaybackMonitor(private val context: Context) {
             controller.registerCallback(this, handler)
         }
 
+        private fun MediaMetadata?.toArtRequest(): ArtRequest? {
+            val track = track ?: return null
+            return this?.let { ArtRequest(track.key, it) }
+        }
+
         fun close() = controller.unregisterCallback(this)
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             track = metadata?.toTrack(controller.packageName)
+            art = metadata.toArtRequest()
             isAdvertisement = metadata?.isAdvertisement() == true
             publish()
         }
@@ -149,5 +206,9 @@ class PlaybackMonitor(private val context: Context) {
             entries.remove(controller.sessionToken)?.close()
             publish()
         }
+    }
+
+    private companion object {
+        const val ART_GRACE_MS = 800L
     }
 }

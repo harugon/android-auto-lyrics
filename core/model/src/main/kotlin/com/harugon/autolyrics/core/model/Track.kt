@@ -8,6 +8,7 @@ data class Track(
     val album: String? = null,
     val durationMs: Long? = null,
     val sourceMediaId: String? = null,
+    val trackNumber: Int? = null,
 ) {
     /**
      * キャッシュ・手動選択・時刻補正を結び付けるキー。

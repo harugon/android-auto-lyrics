@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,8 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,10 +60,10 @@ fun CarScreen(
     val instances = diagnostics.instances.map { "#${it.id}" to it.describe(context) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-        Body(stringResource(R.string.car_intro))
+        Box(Modifier.padding(horizontal = 12.dp)) { Body(stringResource(R.string.car_intro)) }
         Section(R.string.car_verdict) {
             if (testLyrics == null) {
                 Body(stringResource(R.string.car_verdict_off))
@@ -72,22 +74,18 @@ fun CarScreen(
         }
         if (testLyrics != null) Section(R.string.car_app_title) { Body(stringResource(R.string.car_app_steps)) }
         Section(R.string.car_environment) { environment.forEach { Item(it) } }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                stringResource(R.string.car_instances, instances.size),
-                style = MaterialTheme.typography.titleLarge,
-            )
+        Section(stringResource(R.string.car_instances, instances.size)) {
             if (instances.isEmpty()) Body(stringResource(R.string.car_no_instances))
             instances.forEach { Item(it) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ diagnostics = collect() }) { Text(stringResource(R.string.car_reload)) }
-            OutlinedButton({
+            Button({ diagnostics = collect() }, ButtonDefaults.shapes()) { Text(stringResource(R.string.car_reload)) }
+            FilledTonalButton({
                 val report = (environment + instances).joinToString("\n") { "${it.first}: ${it.second}" }
                 context.getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("diagnostics", report))
                 toast(context, R.string.copied)
-            }) { Text(stringResource(R.string.car_copy)) }
+            }, ButtonDefaults.shapes()) { Text(stringResource(R.string.car_copy)) }
         }
     }
 }

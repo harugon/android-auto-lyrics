@@ -18,6 +18,7 @@ internal fun MediaMetadata.toTrack(packageName: String): Track? {
         album = text(MediaMetadata.METADATA_KEY_ALBUM),
         durationMs = getLong(MediaMetadata.METADATA_KEY_DURATION).takeIf { it > 0 },
         sourceMediaId = text(MediaMetadata.METADATA_KEY_MEDIA_ID),
+        trackNumber = getLong(MediaMetadata.METADATA_KEY_TRACK_NUMBER).takeIf { it in 1..9_999 }?.toInt(),
     )
 }
 

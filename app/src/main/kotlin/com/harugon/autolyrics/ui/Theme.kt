@@ -3,7 +3,8 @@ package com.harugon.autolyrics.ui
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -44,7 +45,7 @@ fun AppTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         ThemeMode.DARK -> colorSchemeFor(context, dark = true)
         ThemeMode.HIGH_CONTRAST -> HighContrastColors
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive(), content = content)
 }
 
 fun ThemeMode.isDark(systemDark: Boolean) = when (this) {

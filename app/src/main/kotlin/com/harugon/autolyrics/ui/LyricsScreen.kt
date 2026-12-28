@@ -2,90 +2,136 @@ package com.harugon.autolyrics.ui
 
 import android.os.SystemClock
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.harugon.autolyrics.R
-import com.harugon.autolyrics.core.lyrics.LyricsCoordinator
 import com.harugon.autolyrics.core.lyrics.LyricsPresenter
 import com.harugon.autolyrics.core.lyrics.LyricsSession
 import com.harugon.autolyrics.core.lyrics.LyricsStatus
 import com.harugon.autolyrics.core.lyrics.Notice
+import com.harugon.autolyrics.core.model.Track
+import com.harugon.autolyrics.core.playback.MediaCommand
 import com.harugon.autolyrics.core.storage.AppSettings
-import java.util.Locale
 
 @Composable
 fun LyricsScreen(
     session: LyricsSession,
     settings: AppSettings,
+    cover: Cover?,
     accessGranted: Boolean,
     onGrant: () -> Unit,
     onChoose: () -> Unit,
     onRefresh: () -> Unit,
     onOffset: (Long) -> Unit,
+    onCommand: (MediaCommand) -> Unit,
     elapsedMs: () -> Long = SystemClock::elapsedRealtime,
 ) {
+    var open by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         val track = session.track
         if (track != null) {
-            Column(Modifier.padding(top = 20.dp, bottom = 12.dp)) {
-                Text(
-                    track.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                track.artist?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            // 前の曲の画像が残っている間は出さない。
+            TrackHeader(track, cover?.takeIf { it.trackKey == track.key }?.image, Modifier.padding(top = 16.dp, bottom = 12.dp))
         }
 
         val notice = LyricsPresenter.notice(session, elapsedMs())
-        val synced = session.status as? LyricsStatus.Synced
-        val body = Modifier.weight(1f).fillMaxWidth()
-        when {
-            notice == null && synced != null -> FlowingLyrics(session, synced.timeline, settings, elapsedMs, body)
-            notice == Notice.NO_PERMISSION && !accessGranted -> AccessRequest(onGrant, body)
-            session.status is LyricsStatus.PlainOnly -> PlainLyrics(
-                stringResource(R.string.notice_plain),
-                (session.status as LyricsStatus.PlainOnly).record.plainLyrics.orEmpty(),
-                settings.textScale,
-                body,
-            )
-            else -> Message(
-                stringResource(
-                    if (notice == Notice.NO_PERMISSION) R.string.notice_connecting
-                    else (notice ?: Notice.SEARCHING).screenText(),
-                ),
-                body,
-            )
+        val status = session.status
+        // 読み上げでは取っ手が同じ操作を担うので、ここには意味を付けない。
+        val tap = if (track == null) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { open = !open } }
+        Box(Modifier.weight(1f).fillMaxWidth().then(tap)) {
+            val body = Modifier.fillMaxSize()
+            when {
+                notice == null && status is LyricsStatus.Synced ->
+                    FlowingLyrics(session, status.timeline, settings, elapsedMs, body.fadeEdges())
+                notice == Notice.NO_PERMISSION && !accessGranted -> AccessRequest(onGrant, body)
+                status is LyricsStatus.PlainOnly -> PlainLyrics(
+                    stringResource(R.string.notice_plain),
+                    status.record.plainLyrics.orEmpty(),
+                    settings.textScale,
+                    body,
+                )
+                else -> Message(notice ?: Notice.SEARCHING, onChoose, body)
+            }
         }
 
-        if (track != null) Controls(session, onChoose, onRefresh, onOffset)
+        PlayerPanel(
+            session, open, { open = it }, settings.animationEnabled, elapsedMs, onCommand, onChoose, onRefresh, onOffset,
+        )
+    }
+}
+
+/** 上下の端で歌詞が急に切れないよう、なだらかに消す。 */
+private fun Modifier.fadeEdges() = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+    drawContent()
+    if (size.height <= 0f) return@drawWithContent
+    val edge = (20.dp.toPx() / size.height).coerceAtMost(0.5f)
+    drawRect(
+        Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1f - edge to Color.Black, 1f to Color.Transparent),
+        blendMode = BlendMode.DstIn,
+    )
+}
+
+/** 曲名とアーティスト。カバーアートがあれば左に添える。 */
+@Composable
+internal fun TrackHeader(track: Track, image: ImageBitmap?, modifier: Modifier = Modifier) {
+    Row(modifier, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        image?.let {
+            Image(it, null, Modifier.size(64.dp).clip(MaterialTheme.shapes.large), contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                track.title,
+                style = MaterialTheme.typography.titleLargeEmphasized,
+                maxLines = if (image == null) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            track.artist?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -108,63 +154,24 @@ private fun AccessRequest(onGrant: () -> Unit, modifier: Modifier) {
         modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
     ) {
-        Text(stringResource(R.string.notice_no_permission), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.notice_no_permission), style = MaterialTheme.typography.headlineSmallEmphasized)
         Text(stringResource(R.string.grant_explanation), style = MaterialTheme.typography.bodyLarge)
-        Button(onGrant) { Text(stringResource(R.string.grant_access)) }
+        Button(onGrant, ButtonDefaults.shapes()) { Text(stringResource(R.string.grant_access)) }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Message(text: String, modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.Center) {
-        Text(text, style = MaterialTheme.typography.headlineSmall)
-    }
-}
-
-@Composable
-private fun Controls(
-    session: LyricsSession,
-    onChoose: () -> Unit,
-    onRefresh: () -> Unit,
-    onOffset: (Long) -> Unit,
-) {
-    Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (session.status is LyricsStatus.Synced) {
-            val offset = session.offsetMs
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.offset_label, String.format(Locale.ROOT, "%+.1f", offset / 1000.0)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                if (offset != 0L) TextButton({ onOffset(0) }) { Text(stringResource(R.string.offset_reset)) }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    { onOffset(offset - LyricsCoordinator.OFFSET_STEP_MS) },
-                    Modifier.weight(1f),
-                    enabled = offset > -LyricsCoordinator.MAX_OFFSET_MS,
-                ) { Text(stringResource(R.string.offset_later)) }
-                OutlinedButton(
-                    { onOffset(offset + LyricsCoordinator.OFFSET_STEP_MS) },
-                    Modifier.weight(1f),
-                    enabled = offset < LyricsCoordinator.MAX_OFFSET_MS,
-                ) { Text(stringResource(R.string.offset_earlier)) }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (session.status is LyricsStatus.Synced || session.status is LyricsStatus.PlainOnly) {
-                    stringResource(R.string.lyrics_source)
-                } else {
-                    ""
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onRefresh) { Text(stringResource(R.string.refresh)) }
-            TextButton(onChoose) { Text(stringResource(R.string.choose_lyrics)) }
+private fun Message(notice: Notice, onChoose: () -> Unit, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
+        val connecting = notice == Notice.NO_PERMISSION
+        if (connecting || notice == Notice.SEARCHING) LoadingIndicator(Modifier.size(64.dp))
+        Text(
+            stringResource(if (connecting) R.string.notice_connecting else notice.screenText()),
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+        )
+        if (notice == Notice.NEEDS_SELECTION || notice == Notice.NOT_FOUND) {
+            Button(onChoose, ButtonDefaults.shapes()) { Text(stringResource(R.string.choose_lyrics)) }
         }
     }
 }

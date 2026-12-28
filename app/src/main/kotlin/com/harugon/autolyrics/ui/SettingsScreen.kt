@@ -19,14 +19,16 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.harugon.autolyrics.BuildConfig
@@ -74,22 +77,22 @@ fun SettingsScreen(
     var confirming by remember { mutableStateOf(false) }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         Section(R.string.section_access) {
             Text(stringResource(if (accessGranted) R.string.access_granted else R.string.access_denied))
             Body(stringResource(R.string.grant_explanation))
             if (accessGranted) {
-                OutlinedButton(onOpenAccess) { Text(stringResource(R.string.open_access_settings)) }
+                FilledTonalButton(onOpenAccess, ButtonDefaults.shapes()) { Text(stringResource(R.string.open_access_settings)) }
             } else {
-                Button(onOpenAccess) { Text(stringResource(R.string.open_access_settings)) }
+                Button(onOpenAccess, ButtonDefaults.shapes()) { Text(stringResource(R.string.open_access_settings)) }
             }
         }
 
         Section(R.string.section_widget) {
             Body(stringResource(R.string.widget_steps))
-            OutlinedButton(onPinWidget) { Text(stringResource(R.string.pin_widget)) }
+            FilledTonalButton(onPinWidget, ButtonDefaults.shapes()) { Text(stringResource(R.string.pin_widget)) }
         }
 
         Section(R.string.section_player) {
@@ -112,11 +115,11 @@ fun SettingsScreen(
             Text(stringResource(R.string.theme))
             FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = settings.theme == mode,
-                        onClick = { onChange { it.copy(theme = mode) } },
-                        label = { Text(stringResource(mode.label())) },
-                    )
+                    ToggleButton(
+                        checked = settings.theme == mode,
+                        onCheckedChange = { onChange { it.copy(theme = mode) } },
+                        modifier = Modifier.semantics { role = Role.RadioButton },
+                    ) { Text(stringResource(mode.label())) }
                 }
             }
             // 操作中は手元の値を表示し、指を離したときに保存する。
@@ -143,11 +146,11 @@ fun SettingsScreen(
 
         Section(R.string.section_app) {
             Text(stringResource(R.string.version, BuildConfig.VERSION_NAME))
-            onCheckUpdate?.let { OutlinedButton(it) { Text(stringResource(R.string.check_update)) } }
+            onCheckUpdate?.let { FilledTonalButton(it, ButtonDefaults.shapes()) { Text(stringResource(R.string.check_update)) } }
             if (notificationsAllowed) {
                 Body(stringResource(R.string.news_allowed))
             } else {
-                OutlinedButton(onAllowNotifications) { Text(stringResource(R.string.allow_news)) }
+                FilledTonalButton(onAllowNotifications, ButtonDefaults.shapes()) { Text(stringResource(R.string.allow_news)) }
             }
         }
 
@@ -155,8 +158,8 @@ fun SettingsScreen(
             Body(stringResource(R.string.data_explanation))
             Toggle(R.string.send_usage, settings.sendUsage) { on -> onChange { it.copy(sendUsage = on) } }
             Body(stringResource(R.string.send_usage_explanation))
-            OutlinedButton(onClearCache) { Text(stringResource(R.string.clear_cache)) }
-            OutlinedButton({ confirming = true }) { Text(stringResource(R.string.clear_matches)) }
+            FilledTonalButton(onClearCache, ButtonDefaults.shapes()) { Text(stringResource(R.string.clear_cache)) }
+            FilledTonalButton({ confirming = true }, ButtonDefaults.shapes()) { Text(stringResource(R.string.clear_matches)) }
         }
     }
 
@@ -165,22 +168,29 @@ fun SettingsScreen(
             onDismissRequest = { confirming = false },
             text = { Text(stringResource(R.string.clear_matches_confirm)) },
             confirmButton = {
-                TextButton({ confirming = false; onClearMatches() }) { Text(stringResource(R.string.delete)) }
+                TextButton({ confirming = false; onClearMatches() }, ButtonDefaults.shapes()) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton({ confirming = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton({ confirming = false }, ButtonDefaults.shapes()) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
 
 @Composable
-internal fun Section(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) = Section(stringResource(title), content)
+
+/** 見出しと、大きな角丸の面にまとめた内容。 */
+@Composable
+internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            stringResource(title),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.semantics { heading() },
+            title,
+            style = MaterialTheme.typography.titleLargeEmphasized,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 12.dp).semantics { heading() },
         )
-        content()
+        Surface(Modifier.fillMaxWidth(), MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.surfaceContainer) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        }
     }
 }
 

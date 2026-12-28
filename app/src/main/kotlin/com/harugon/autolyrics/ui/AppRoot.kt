@@ -10,16 +10,23 @@ import android.content.pm.PackageManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarDefaults
+import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,23 +34,30 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.harugon.autolyrics.AppContainer
 import com.harugon.autolyrics.BuildConfig
 import com.harugon.autolyrics.R
+import com.harugon.autolyrics.core.lyrics.LyricsSession
+import com.harugon.autolyrics.core.model.PlayState
+import com.harugon.autolyrics.core.model.PlaybackSource
 import com.harugon.autolyrics.core.playback.MediaAccessService
+import com.harugon.autolyrics.core.storage.ThemeMode
 import com.harugon.autolyrics.firebase.UpdateResult
 import com.harugon.autolyrics.widget.CarDiagnostics
 import com.harugon.autolyrics.widget.LyricsWidgetReceiver
 import kotlinx.coroutines.launch
 
-private enum class Tab(@StringRes val label: Int, val symbol: String) {
-    LYRICS(R.string.tab_lyrics, "♪"),
-    SETTINGS(R.string.tab_settings, "⚙"),
-    CAR(R.string.tab_car, "⌁"),
+private enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
+    LYRICS(R.string.tab_lyrics, R.drawable.ic_lyrics),
+    SETTINGS(R.string.tab_settings, R.drawable.ic_settings),
+    CAR(R.string.tab_car, R.drawable.ic_directions_car),
 }
 
 @Composable
@@ -64,6 +78,12 @@ fun AppRoot(container: AppContainer) {
     }
 
     val track = session.track
+    val cover by container.cover.collectAsStateWithLifecycle()
+    // 高コントラストでは、読みやすさを優先して黒地のままにする。
+    val coverColors = cover?.colors
+        ?.takeIf { tab == Tab.LYRICS && !choosing && track != null && settings.theme != ThemeMode.HIGH_CONTRAST }
+    SystemBars(dark = coverColors != null || settings.theme.isDark(isSystemInDarkTheme()))
+
     if (choosing && track != null) {
         BackHandler { choosing = false }
         CandidatesScreen(
@@ -84,77 +104,100 @@ fun AppRoot(container: AppContainer) {
     }
 
     BackHandler(enabled = tab != Tab.LYRICS) { tab = Tab.LYRICS }
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach {
-                    NavigationBarItem(
-                        selected = tab == it,
-                        onClick = { tab = it },
-                        icon = { Text(it.symbol) },
-                        label = { Text(stringResource(it.label)) },
-                    )
+    CoverTheme(coverColors, moving = settings.animationEnabled && session.isPlaying) {
+        Scaffold(
+            containerColor = if (coverColors != null) Color.Transparent else MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            bottomBar = {
+                ShortNavigationBar(
+                    containerColor = if (coverColors != null) Color.Transparent else ShortNavigationBarDefaults.containerColor,
+                ) {
+                    Tab.entries.forEach {
+                        ShortNavigationBarItem(
+                            selected = tab == it,
+                            onClick = { tab = it },
+                            icon = { Icon(painterResource(it.icon), null) },
+                            label = { Text(stringResource(it.label)) },
+                        )
+                    }
                 }
-            }
-        },
-    ) { insets ->
-        Box(Modifier.padding(insets)) {
-            when (tab) {
-                Tab.LYRICS -> LyricsScreen(
-                    session = session,
-                    settings = settings,
-                    accessGranted = granted,
-                    onGrant = { openAccessSettings(context) },
-                    onChoose = { choosing = true },
-                    onRefresh = {
-                        if (!container.coordinator.refresh()) toast(context, R.string.refresh_too_soon)
-                    },
-                    onOffset = { offset ->
-                        track?.let { container.scope.launch { container.coordinator.setOffset(it, offset) } }
-                    },
-                )
-                Tab.SETTINGS -> {
-                    val seen by container.playback.seenPackages.collectAsStateWithLifecycle()
-                    SettingsScreen(
+            },
+        ) { insets ->
+            Box(Modifier.padding(insets)) {
+                when (tab) {
+                    Tab.LYRICS -> LyricsScreen(
+                        session = session,
                         settings = settings,
+                        cover = cover,
                         accessGranted = granted,
-                        seenPlayers = seen,
-                        onChange = { change -> container.scope.launch { container.settingsStore.update(change) } },
-                        onOpenAccess = { openAccessSettings(context) },
-                        notificationsAllowed = notifications,
-                        onAllowNotifications = { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                        onCheckUpdate = if (BuildConfig.IN_APP_UPDATE) {
-                            { container.firebase.checkForUpdate { toast(context, it.message()) } }
-                        } else {
-                            null
+                        onGrant = { openAccessSettings(context) },
+                        onChoose = { choosing = true },
+                        onRefresh = {
+                            if (!container.coordinator.refresh()) toast(context, R.string.refresh_too_soon)
                         },
-                        onPinWidget = { pinWidget(context) },
-                        onClearCache = {
-                            scope.launch {
-                                container.lyricsStore.clearCache()
-                                container.coordinator.reload()
-                                toast(context, R.string.cleared)
-                            }
+                        onOffset = { offset ->
+                            track?.let { container.scope.launch { container.coordinator.setOffset(it, offset) } }
                         },
-                        onClearMatches = {
-                            scope.launch {
-                                container.lyricsStore.clearMatches()
-                                container.lyricsStore.clearCache()
-                                container.coordinator.reload()
-                                toast(context, R.string.cleared)
-                            }
-                        },
+                        onCommand = container.playback::send,
                     )
-                }
-                Tab.CAR -> {
-                    val conditions by container.carConditions.collectAsStateWithLifecycle()
-                    CarScreen(
-                        conditions,
-                        testLyrics = settings.carLyricsTest.takeIf { BuildConfig.CAR_LYRICS_TEST },
-                        onTestLyrics = { on -> scope.launch { container.settingsStore.update { it.copy(carLyricsTest = on) } } },
-                    ) { CarDiagnostics.collect(context) }
+                    Tab.SETTINGS -> {
+                        val seen by container.playback.seenPackages.collectAsStateWithLifecycle()
+                        SettingsScreen(
+                            settings = settings,
+                            accessGranted = granted,
+                            seenPlayers = seen,
+                            onChange = { change -> container.scope.launch { container.settingsStore.update(change) } },
+                            onOpenAccess = { openAccessSettings(context) },
+                            notificationsAllowed = notifications,
+                            onAllowNotifications = { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                            onCheckUpdate = if (BuildConfig.IN_APP_UPDATE) {
+                                { container.firebase.checkForUpdate { toast(context, it.message()) } }
+                            } else {
+                                null
+                            },
+                            onPinWidget = { pinWidget(context) },
+                            onClearCache = {
+                                scope.launch {
+                                    container.lyricsStore.clearCache()
+                                    container.coordinator.reload()
+                                    toast(context, R.string.cleared)
+                                }
+                            },
+                            onClearMatches = {
+                                scope.launch {
+                                    container.lyricsStore.clearMatches()
+                                    container.lyricsStore.clearCache()
+                                    container.coordinator.reload()
+                                    toast(context, R.string.cleared)
+                                }
+                            },
+                        )
+                    }
+                    Tab.CAR -> {
+                        val conditions by container.carConditions.collectAsStateWithLifecycle()
+                        CarScreen(
+                            conditions,
+                            testLyrics = settings.carLyricsTest.takeIf { BuildConfig.CAR_LYRICS_TEST },
+                            onTestLyrics = { on -> scope.launch { container.settingsStore.update { it.copy(carLyricsTest = on) } } },
+                        ) { CarDiagnostics.collect(context) }
+                    }
                 }
             }
+        }
+    }
+}
+
+internal val LyricsSession.isPlaying: Boolean
+    get() = (source as? PlaybackSource.Active)?.snapshot?.state == PlayState.PLAYING
+
+/** 背景の明るさに合わせて、ステータスバーとナビゲーションバーのアイコンの色を変える。 */
+@Composable
+private fun SystemBars(dark: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    LaunchedEffect(window, dark) {
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
         }
     }
 }

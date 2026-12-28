@@ -9,6 +9,7 @@ snakeyaml = "3.2"
 remoteCompose = "1.0.0-alpha26"
 composeBom = "2026.12.00"
 activity = "1.13.1"
+palette = "1.1.0"
 lifecycle = "2.11.1"
 glance = "1.2.0"
 carApp = "1.8.0"
@@ -35,6 +36,7 @@ compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeB
 compose-material3 = { module = "androidx.compose.material3:material3" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+palette = { module = "androidx.palette:palette", version.ref = "palette" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 lifecycle-livedata = { module = "androidx.lifecycle:lifecycle-livedata-ktx", version.ref = "lifecycle" }

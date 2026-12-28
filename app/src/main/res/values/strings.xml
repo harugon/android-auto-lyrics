@@ -41,7 +41,14 @@
 
     <!-- 歌詞画面 -->
     <string name="grant_access">通知へのアクセスを許可</string>
-    <string name="grant_explanation">Androidでは、再生中の曲を確認するために「通知へのアクセス」が必要です。範囲の広い許可ですが、このアプリは通知を受け取らない設定にしており、内容を読んだり送信したりしません。使うのは曲名・アーティスト・アルバム・曲の長さ・再生位置だけです。</string>
+    <string name="grant_explanation">Androidでは、再生中の曲を確認するために「通知へのアクセス」が必要です。範囲の広い許可ですが、このアプリは通知を受け取らない設定にしており、内容を読んだり送信したりしません。使うのは曲名・アーティスト・アルバム・トラック番号・曲の長さ・カバーアート・再生位置だけです。再生の操作は、このアプリのボタンを押したときにだけ、再生中のアプリへ送ります。</string>
+    <string name="controls_open">再生の操作を開く</string>
+    <string name="controls_close">再生の操作を閉じる</string>
+    <string name="play">再生</string>
+    <string name="pause">一時停止</string>
+    <string name="previous_track">前の曲</string>
+    <string name="next_track">次の曲</string>
+    <string name="track_number">トラック%1$d</string>
     <string name="choose_lyrics">歌詞を選ぶ</string>
     <string name="refresh">再取得</string>
     <string name="refresh_too_soon">少し待ってから、もう一度お試しください</string>
