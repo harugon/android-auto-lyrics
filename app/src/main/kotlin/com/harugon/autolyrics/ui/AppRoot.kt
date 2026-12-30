@@ -180,7 +180,7 @@ fun AppRoot(container: AppContainer) {
                                 onOpenAccess = { openAccessSettings(context) },
                                 notificationsAllowed = notifications,
                                 onAllowNotifications = { askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                                onCheckUpdate = if (BuildConfig.IN_APP_UPDATE) {
+                                onCheckUpdate = if (BuildConfig.IN_APP_UPDATE && container.firebase.available) {
                                     { container.firebase.checkForUpdate { toast(context, it.message()) } }
                                 } else {
                                     null

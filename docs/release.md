@@ -1,14 +1,14 @@
 # 配信とFirebase
 
-mainにマージすると、GitHub Actions（`.github/workflows/release.yml`）がテスト、署名、[Firebase App Distribution](https://firebase.google.com/docs/app-distribution)への配信を行う。同じ署名済みAPKは、GitHub Releasesにも置く。テスターはApp Distributionからインストールし、その後の更新はアプリの起動時か、設定の「更新を確認」から行う。ReleasesのAPKは、App Distributionを使わないときの入手先になる。
+mainにマージすると、GitHub Actions（`.github/workflows/release.yml`）がテスト、署名、[Firebase App Distribution](https://firebase.google.com/docs/app-distribution)への配信（`carGameBeta`）、[Google Play 内部アプリ共有](https://support.google.com/googleplay/android-developer/answer/9844679)へのアップロード（`carNavBeta`、任意）、GitHub Releasesへの添付を行う。テスターはApp Distribution（`carGame`）や内部アプリ共有・Releases（`carNav`）からインストールする。
 
-| ビルド | 用途 | 車載の全画面の歌詞 | アプリ内の更新 |
+| ビルド | 用途 | 車載の歌詞表示 | アプリ内の更新 |
 |---|---|---|---|
-| `debug` | 手元での開発 | あり | なし |
-| `beta` | mainへのマージで配信する版 | あり | あり |
-| `release` | Google Playなどでの公開用。自動配信はしない | なし | なし |
+| `carGameDebug` / `carNavDebug` | 手元での開発 | あり | なし |
+| `carGameBeta` / `carNavBeta` | mainへのマージで配信する版（リリース署名済み） | あり | `carGameBeta`のみ |
+| `carGameRelease` | Google Playなどでの公開用。自動配信はしない | なし | なし |
 
-IDはすべて`com.harugon.autolyrics`。`debug`と`beta`は署名が違うため、入れ替えるときは先にアンインストールする。バージョンコードはGitHub Actionsの実行番号。バージョン名は`0.2.<実行番号>`。
+IDは`carGame`が`com.harugon.autolyrics`、`carNav`が`com.harugon.autolyrics.nav`のため、同一端末に共存できる。`debug`と`beta`は署名が違うため、入れ替えるときは先にアンインストールする。バージョンコードはGitHub Actionsの実行番号。バージョン名は`0.2.<実行番号>`。
 
 ## 初期設定（最初の1回）
 
@@ -55,11 +55,56 @@ IDはすべて`com.harugon.autolyrics`。`debug`と`beta`は署名が違うた�
 
 App Checkが守るのはFirebaseのサービスで、LRCLIBは対象外。今のアプリには自前のサーバーやデータベースがないため、効果は限られる。
 
+## Google Play 内部アプリ共有（`carNavBeta`）
+
+`carNavBeta`（`com.harugon.autolyrics.nav`）は、`distribute` ジョブ（`carGameBeta` の Firebase App Distribution 配信と GitHub Releases への両 APK 添付）が完了したあとに、後続の `upload-car-nav-play` ジョブで Android Publisher API の `internalappsharingartifacts.uploadapk` へアップロードする。認証には JSON 鍵を使わず、GitHub Actions の OIDC（Workload Identity 連携、`id-token: write`）を使う。
+
+### 1. GCP 側（Workload Identity 連携）
+
+1. Google Play Android Developer API（`androidpublisher.googleapis.com`）を有効にし、アップロード専用のサービスアカウントを作成する（JSON 鍵は発行しない）。
+2. IAM の Workload Identity 連携で、プール名 `github`、OIDC プロバイダー名 `auto-lyrics`（発行者 `https://token.actions.githubusercontent.com`）を作成する。
+3. 属性マッピングと属性条件にリポジトリおよび `refs/heads/main` の条件（例: `assertion.repository == '<owner>/<repo>' && assertion.ref == 'refs/heads/main'`）を設定する。
+4. 作成したサービスアカウントに対し、上記プールの対象プリンシパルから `roles/iam.workloadIdentityUser` を付与する。
+
+### 2. Google Play Console 側
+
+1. `com.harugon.autolyrics.nav` 用のアプリ枠を作成する。
+2. 初回のみ、`release` ワークフローの Actions Artifacts（`auto-lyrics-nav-0.2.<実行番号>-beta.aab`）からリリース署名済みの AAB をダウンロードするか、手元で `-Pautolyrics.updater=false` を付けてビルドする。
+   ```bash
+   SIGNING_STORE_FILE=<keystoreのパス> SIGNING_PASSWORD=<パスワード> \
+     ./gradlew :app:bundleCarNavBeta --no-configuration-cache -Pautolyrics.updater=false
+   ```
+   取得した AAB（手元ビルド時は `app/build/outputs/bundle/carNavBeta/app-carNav-beta.aab`）を Play Console の「内部テスト」にアップロードし、**下書きとして保存するだけ**にする（審査への送信や公開ボタンは押さない）。CI では `.github/ci/check_play.py` により、Google Play 向け AAB / APK に自己更新クラス（`:updater`）および `REQUEST_INSTALL_PACKAGES` / `UPDATE_PACKAGES_WITHOUT_USER_ACTION` 権限が含まれていないことを自動検証する。
+3. 「ユーザーと権限」から手順 1 のサービスアカウントを招待し、**対象アプリを `com.harugon.autolyrics.nav` のみに限定**して、テストトラックへのリリース権限と読み取り権限だけを付与する（製品版トラックの権限は付与しない）。
+4. 「設定 → 内部アプリ共有」で、アップロード権限（必要に応じてサービスアカウント／管理者）とダウンロードを許可するテスターのメーリングリストを設定する。
+
+### 3. GitHub 側（Actions Variables）
+
+リポジトリの Settings → Secrets and variables → Actions → **Variables**（Secrets ではない）に以下を登録する。
+
+- `PLAY_WORKLOAD_IDENTITY_PROVIDER`: `projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/providers/auto-lyrics`
+- `PLAY_SERVICE_ACCOUNT`: 手順 1 で作成したサービスアカウントのメールアドレス（`<sa-name>@<project-id>.iam.gserviceaccount.com`）
+
+2 つの Variables が設定されていると、`google-github-actions/auth@v2` で `https://www.googleapis.com/auth/androidpublisher` スコープの短期アクセストークンを取得してアップロードし、発行されたインストール URL を Actions の Job Summary と該当 GitHub Release の本文（「Auto Lyrics Nav（内部アプリ共有）」）へ追記する。いずれかが未設定（空）の場合はアップロードだけをスキップし、`carGameBeta` の配信と GitHub Releases 作成はそのまま完了する。
+
+### 4. スマートフォン側
+
+1. Google Play ストアの「設定 → 概要 → Play ストアのバージョン」を 7 回タップしてデベロッパー オプションを有効にし、「設定 → 全般 → デベロッパー オプション → 内部アプリ共有」をオンにする。
+2. Actions Summary または GitHub Release 本文に追記された内部アプリ共有 URL を開き、`Auto Lyrics Nav` をインストールする。
+3. 初回起動後、`Auto Lyrics Nav`（`com.harugon.autolyrics.nav`）は別アプリとして入るため、設定画面から「通知へのアクセス」を改めて許可する。
+
+## 独自アップデータ（`carGameBeta`）
+
+GitHub Releases 向けに配信する `carGameBeta`（`com.harugon.autolyrics`）には、`:updater` モジュールによる独自自動アップデートを組み込める。
+
+- GitHub Actions の **Variables** に `AUTOLYRICS_UPDATE_BASE_URL`（配信サーバーの HTTPS ベース URL、末尾 `/` なし。手元ビルドは `local.properties` の `update.baseUrl`）を設定すると、`:updater` が組み込まれ `${UPDATE_BASE_URL}/autolyrics.json`・`${UPDATE_BASE_URL}/autolyrics.apk`（`appId = "autolyrics"`）から更新を取得する。
+- `-Pautolyrics.updater=false` を付けてビルドした場合（Google Play 向けの `carNavBeta` は CI で必ず指定）および URL 未設定時は、`:updater` モジュールも `REQUEST_INSTALL_PACKAGES` 等の権限もアプリに入らない。
+
 ## GitHub Releases
 
-Firebaseへの配信が終わると、同じワークフローが署名済みのbeta APKをGitHub Releasesへ上げる。タグは`v0.2.<実行番号>`、リリース名は`Auto Lyrics 0.2.<実行番号>`、資産名は`auto-lyrics-0.2.<実行番号>-beta.apk`。実行番号はバージョンコードと同じ`GITHUB_RUN_NUMBER`。
+配信が終わると、同じワークフローが署名済みの `carGameBeta` / `carNavBeta` APK と、独自アップデータ用の `update.json`・`SHA256SUMS.txt` を GitHub Releases へ上げる。タグは `v0.2.<実行番号>`、リリース名は `Auto Lyrics 0.2.<実行番号>`、資産名は `auto-lyrics-0.2.<実行番号>-beta.apk`、`auto-lyrics-nav-0.2.<実行番号>-beta.apk`、`update.json`、`SHA256SUMS.txt`。実行番号はバージョンコードと同じ `GITHUB_RUN_NUMBER`。
 
-同じワークフロー実行をやり直すと、実行番号は変わらない。そのときは新しいリリースを作らず、同じタグの資産と説明を差し替える。ワークフローの権限は、リリース作成に必要な`contents: write`だけ。
+同じワークフロー実行をやり直すと、実行番号は変わらない。そのときは新しいリリースを作らず、同じタグの資産と説明を差し替える。`distribute` ジョブの権限は `contents: write`、`upload-car-nav-play` ジョブの権限は `contents: write` と `id-token: write`。
 
 ## Firebaseに送らないもの
 

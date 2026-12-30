@@ -24,4 +24,4 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2"
-      - run: ./gradlew :core:model:test :core:lyrics:test testDebugUnitTest :app:assembleDebug :app:lintDebug
+      - run: ./gradlew :core:model:test :core:lyrics:test :core:playback:testDebugUnitTest :core:storage:testDebugUnitTest :updater:testDebugUnitTest :app:testCarGameDebugUnitTest :app:testCarNavDebugUnitTest :app:assembleDebug :app:lintCarGameDebug :app:lintCarNavDebug

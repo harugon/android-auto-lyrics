@@ -22,6 +22,7 @@ import com.harugon.autolyrics.firebase.FirebaseServices
 import com.harugon.autolyrics.firebase.LrclibMetrics
 import com.harugon.autolyrics.firebase.PushService
 import com.harugon.autolyrics.ui.Cover
+import com.harugon.autolyrics.update.AppUpdates
 import com.harugon.autolyrics.widget.LyricsDocument
 import com.harugon.autolyrics.widget.LyricsWidgetUpdater
 import java.util.concurrent.TimeUnit
@@ -45,6 +46,7 @@ class AutoLyricsApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.start()
+        AppUpdates.start(this)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

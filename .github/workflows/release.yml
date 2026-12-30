@@ -1,15 +1,11 @@
-# mainにマージされるたびに、署名した配信版をFirebase App DistributionとGitHub Releasesへ送る。
-# 必要なSecretsの作り方はdocs/release.mdにある。
+# mainにマージされるたびに、署名した配信版をFirebase App Distribution、GitHub Releases、Google Play 内部アプリ共有へ送る。
+# 必要なSecrets・Variablesの作り方はdocs/release.mdにある。
 name: release
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
-# リリース作成に必要なのはcontents: writeだけ。
-permissions:
-  contents: write
 
 # 途中で止めると配信の順番が入れ替わるため、1件ずつ最後まで進める。
 concurrency:
@@ -20,6 +16,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      nav_asset: ${{ steps.release.outputs.nav_asset }}
     env:
       LC_ALL: C.UTF-8
       FIREBASE_TOOLS_VERSION: 16.0.1
@@ -56,17 +57,48 @@ jobs:
       - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2"
 
       - name: Test
-        run: ./gradlew :core:model:test :core:lyrics:test testDebugUnitTest
+        run: ./gradlew :core:model:test :core:lyrics:test :core:playback:testDebugUnitTest :core:storage:testDebugUnitTest :updater:testDebugUnitTest :app:testCarGameDebugUnitTest :app:testCarNavDebugUnitTest
 
-      - name: Build
+      # GitHub Releases / Firebase App Distribution 向けの carGameBeta。
+      # AUTOLYRICS_UPDATE_BASE_URL が設定されていれば独自アップデータ（:updater）を組み込む。
+      - name: Build carGameBeta
         env:
           SIGNING_STORE_FILE: ${{ runner.temp }}/release.jks
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           LRCLIB_CONTACT: ${{ vars.LRCLIB_CONTACT }}
+          AUTOLYRICS_UPDATE_BASE_URL: ${{ vars.AUTOLYRICS_UPDATE_BASE_URL }}
         # 署名の情報をディスクに残さないよう、設定キャッシュは使わない。
         run: |
-          ./gradlew :app:assembleBeta --no-configuration-cache \
+          ./gradlew :app:assembleCarGameBeta --no-configuration-cache \
             "-Pautolyrics.build=$GITHUB_RUN_NUMBER" "-Pautolyrics.contact=$LRCLIB_CONTACT"
+
+      # Google Play（内部アプリ共有 APK / 初回登録 AAB）向けの carNavBeta。
+      # Google Play の規約に合わせて -Pautolyrics.updater=false で自己更新と権限を完全に抜く。
+      - name: Build carNavBeta for Google Play
+        env:
+          SIGNING_STORE_FILE: ${{ runner.temp }}/release.jks
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          LRCLIB_CONTACT: ${{ vars.LRCLIB_CONTACT }}
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleCarNavBeta :app:bundleCarNavBeta --no-configuration-cache \
+            -Pautolyrics.updater=false \
+            "-Pautolyrics.build=$GITHUB_RUN_NUMBER" "-Pautolyrics.contact=$LRCLIB_CONTACT"
+          aab=app/build/outputs/bundle/carNavBeta/app-carNav-beta.aab
+          apk=app/build/outputs/apk/carNav/beta/app-carNav-beta.apk
+          python3 .github/ci/check_play.py "$aab" "$apk"
+          result=$(jarsigner -verify "$aab")
+          [[ "$result" == *"jar verified"* ]] || { echo "::error::The AAB is not signed"; exit 1; }
+
+      - name: Upload carNavBeta AAB artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: auto-lyrics-nav-0.2.${{ github.run_number }}-beta.aab
+          path: app/build/outputs/bundle/carNavBeta/app-carNav-beta.aab
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
       - uses: actions/setup-node@v7
         with:
@@ -86,20 +118,16 @@ jobs:
         run: |
           app_id=$(jq -er '.client[] | select(.client_info.android_client_info.package_name == "com.harugon.autolyrics") | .client_info.mobilesdk_app_id' app/google-services.json)
           npx --yes "firebase-tools@$FIREBASE_TOOLS_VERSION" appdistribution:distribute \
-            app/build/outputs/apk/beta/app-beta.apk \
+            app/build/outputs/apk/carGame/beta/app-carGame-beta.apk \
             --app "$app_id" --groups testers --release-notes-file "$RUNNER_TEMP/notes.txt"
 
       # 同じ実行番号の再実行では、同じタグの資産を差し替える。署名鍵やSecretsは上げない。
       - name: Publish GitHub Release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          apk=app/build/outputs/apk/beta/app-beta.apk
-          if [ ! -f "$apk" ]; then
-            echo "::error::Signed beta APK is missing: $apk"
-            exit 1
-          fi
           case "$GITHUB_RUN_NUMBER" in
             ''|*[!0-9]*)
               echo "::error::GITHUB_RUN_NUMBER must be numeric."
@@ -108,35 +136,172 @@ jobs:
           esac
           version="0.2.${GITHUB_RUN_NUMBER}"
           tag="v${version}"
-          asset="auto-lyrics-${version}-beta.apk"
-          staged="$RUNNER_TEMP/$asset"
-          cp "$apk" "$staged"
-          case "$staged" in
-            "$RUNNER_TEMP"/auto-lyrics-*-beta.apk) ;;
-            *)
-              echo "::error::Refusing to upload unexpected path: $staged"
+          dist="$RUNNER_TEMP/dist"
+          mkdir -p "$dist"
+
+          stage_apk() {
+            local src=$1
+            local name=$2
+            if [ ! -f "$src" ]; then
+              echo "::error::Signed beta APK is missing: $src"
               exit 1
-              ;;
-          esac
-          magic=$(dd if="$staged" bs=2 count=1 2>/dev/null || true)
-          if [ "$magic" != "PK" ]; then
-            echo "::error::Staged file is not an APK."
-            exit 1
-          fi
-          title="Auto Lyrics $version"
+            fi
+            local dest="$dist/$name"
+            cp "$src" "$dest"
+            case "$dest" in
+              "$dist"/auto-lyrics-*-beta.apk) ;;
+              *)
+                echo "::error::Refusing to upload unexpected path: $dest"
+                exit 1
+                ;;
+            esac
+            local magic
+            magic=$(dd if="$dest" bs=2 count=1 2>/dev/null || true)
+            if [ "$magic" != "PK" ]; then
+              echo "::error::Staged file is not an APK: $dest"
+              exit 1
+            fi
+          }
+
+          game_asset="auto-lyrics-${version}-beta.apk"
+          nav_asset="auto-lyrics-nav-${version}-beta.apk"
+          stage_apk "app/build/outputs/apk/carGame/beta/app-carGame-beta.apk" "$game_asset"
+          stage_apk "app/build/outputs/apk/carNav/beta/app-carNav-beta.apk" "$nav_asset"
+          staged_game="$dist/$game_asset"
+          staged_nav="$dist/$nav_asset"
+
           notes="$RUNNER_TEMP/notes.txt"
           [ -f "$notes" ] || : > "$notes"
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          python3 .github/ci/release_metadata.py generate \
+            --apk "$staged_game" \
+            --app-id autolyrics \
+            --package-name com.harugon.autolyrics \
+            --tag "$tag" \
+            --out "$dist/update.json" \
+            --notes-file "$notes" \
+            --commit "$GITHUB_SHA" \
+            --build-tools "$bt"
+          (cd "$dist" && sha256sum "$game_asset" update.json > SHA256SUMS.txt)
+
+          title="Auto Lyrics $version"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "$staged" --clobber
+            gh release upload "$tag" "$staged_game" "$staged_nav" "$dist/update.json" "$dist/SHA256SUMS.txt" --clobber
             gh release edit "$tag" --title "$title" --notes-file "$notes" --target "$GITHUB_SHA" --draft=false --latest
           else
-            gh release create "$tag" "$staged" \
+            gh release create "$tag" "$staged_game" "$staged_nav" "$dist/update.json" "$dist/SHA256SUMS.txt" \
               --title "$title" \
               --notes-file "$notes" \
               --target "$GITHUB_SHA" \
               --latest
           fi
+          {
+            echo "tag=$tag"
+            echo "nav_asset=$nav_asset"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Remove secrets
         if: always()
         run: rm -f app/google-services.json "$RUNNER_TEMP/firebase.json" "$RUNNER_TEMP/release.jks"
+
+  # carGameの配信とGitHub Releases作成後に実行し、Play側だけ失敗してもこのジョブのみ再実行できるようにする。
+  upload-car-nav-play:
+    needs: distribute
+    if: success() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - name: Skip Google Play Internal App Sharing upload
+        if: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER == '' || vars.PLAY_SERVICE_ACCOUNT == '' }}
+        run: |
+          echo "::notice::PLAY_WORKLOAD_IDENTITY_PROVIDER or PLAY_SERVICE_ACCOUNT variable is not set; skipping Google Play Internal App Sharing upload for carNav."
+          {
+            echo "### Auto Lyrics Nav（内部アプリ共有）"
+            echo "- \`PLAY_WORKLOAD_IDENTITY_PROVIDER\` または \`PLAY_SERVICE_ACCOUNT\`（Variables）が未設定のためスキップしました。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Authenticate to Google Play
+        id: play-auth
+        if: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER != '' && vars.PLAY_SERVICE_ACCOUNT != '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: 'access_token'
+          access_token_scopes: 'https://www.googleapis.com/auth/androidpublisher'
+
+      - name: Upload carNav to Google Play Internal App Sharing
+        if: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER != '' && vars.PLAY_SERVICE_ACCOUNT != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAY_ACCESS_TOKEN: ${{ steps.play-auth.outputs.access_token }}
+          RELEASE_TAG: ${{ needs.distribute.outputs.tag }}
+          NAV_ASSET: ${{ needs.distribute.outputs.nav_asset }}
+        run: |
+          set -euo pipefail
+          nav_apk="$RUNNER_TEMP/$NAV_ASSET"
+          gh release download "$RELEASE_TAG" \
+            -R "$GITHUB_REPOSITORY" \
+            -p "$NAV_ASSET" \
+            -O "$nav_apk" \
+            --clobber
+
+          resp="$RUNNER_TEMP/play-response.json"
+          if ! curl --silent --show-error --fail-with-body --max-time 300 \
+            -X POST \
+            --config - \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary "@$nav_apk" \
+            "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/internalappsharing/com.harugon.autolyrics.nav/artifacts/apk?uploadType=media" \
+            -o "$resp" <<EOF
+          header = "Authorization: Bearer ${PLAY_ACCESS_TOKEN}"
+          EOF
+          then
+            echo "::error::Google Play Internal App Sharing upload failed."
+            [ -s "$resp" ] && cat "$resp" >&2
+            exit 1
+          fi
+
+          download_url=$(jq -r '.downloadUrl // empty' "$resp")
+          if [ -z "$download_url" ]; then
+            echo "::error::Google Play response did not contain downloadUrl."
+            cat "$resp" >&2
+            exit 1
+          fi
+          case "$download_url" in
+            https://*) ;;
+            *)
+              echo "::error::Unexpected Internal App Sharing URL: $download_url"
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "### Auto Lyrics Nav（内部アプリ共有）"
+            echo "- インストール URL: $download_url"
+            echo "- パッケージ: \`com.harugon.autolyrics.nav\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # 既存のリリースノート本文を保持しつつ、内部アプリ共有セクションを追記（再実行時は同セクションのみ差し替え）。
+          existing_file="$RUNNER_TEMP/existing-body.txt"
+          gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --json body --jq '.body' > "$existing_file"
+          heading="### Auto Lyrics Nav（内部アプリ共有）"
+          body_file="$RUNNER_TEMP/release-body.txt"
+          python3 - "$existing_file" "$body_file" "$heading" "$download_url" <<'PY'
+          import sys
+          in_path, out_path, heading, url = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+          with open(in_path, encoding="utf-8") as f:
+              body = f.read()
+          section = f"{heading}\n{url}"
+          idx = body.find(heading)
+          prefix = body[:idx].rstrip() if idx != -1 else body.rstrip()
+          merged = f"{prefix}\n\n{section}\n" if prefix else f"{section}\n"
+          with open(out_path, "w", encoding="utf-8") as f:
+              f.write(merged)
+          PY
+          gh release edit "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --notes-file "$body_file"
