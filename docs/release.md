@@ -78,14 +78,14 @@ App Checkが守るのはFirebaseのサービスで、LRCLIBは対象外。今の
 3. 「ユーザーと権限」から手順 1 のサービスアカウントを招待し、**対象アプリを `com.harugon.autolyrics.nav` のみに限定**して、テストトラックへのリリース権限と読み取り権限だけを付与する（製品版トラックの権限は付与しない）。
 4. 「設定 → 内部アプリ共有」で、アップロード権限（必要に応じてサービスアカウント／管理者）とダウンロードを許可するテスターのメーリングリストを設定する。
 
-### 3. GitHub 側（Actions Variables）
+### 3. GitHub 側（Actions の Variables または Secrets）
 
-リポジトリの Settings → Secrets and variables → Actions → **Variables**（Secrets ではない）に以下を登録する。
+リポジトリの Settings → Secrets and variables → Actions の Variables か Secrets に以下を登録する。秘密の値ではないため Variables を推奨するが、どちらでも動く。両方にあれば Variables を優先する。
 
 - `PLAY_WORKLOAD_IDENTITY_PROVIDER`: `projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/providers/auto-lyrics`
 - `PLAY_SERVICE_ACCOUNT`: 手順 1 で作成したサービスアカウントのメールアドレス（`<sa-name>@<project-id>.iam.gserviceaccount.com`）
 
-2 つの Variables が設定されていると、`google-github-actions/auth@v2` で `https://www.googleapis.com/auth/androidpublisher` スコープの短期アクセストークンを取得してアップロードし、発行されたインストール URL を Actions の Job Summary と該当 GitHub Release の本文（「Auto Lyrics Nav（内部アプリ共有）」）へ追記する。いずれかが未設定（空）の場合はアップロードだけをスキップし、`carGameBeta` の配信と GitHub Releases 作成はそのまま完了する。
+2 つの値が設定されていると、`google-github-actions/auth@v2` で `https://www.googleapis.com/auth/androidpublisher` スコープの短期アクセストークンを取得してアップロードし、発行されたインストール URL を Actions の Job Summary と該当 GitHub Release の本文（「Auto Lyrics Nav（内部アプリ共有）」）へ追記する。いずれかが未設定（空）の場合はアップロードだけをスキップし、`carGameBeta` の配信と GitHub Releases 作成はそのまま完了する。
 
 ### 4. スマートフォン側
 
