@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.harugon.autolyrics.core.lyrics.LyricsPresenter
 import com.harugon.autolyrics.core.lyrics.LyricsSession
@@ -43,9 +44,16 @@ internal fun CarLyrics(
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 BoxWithConstraints(Modifier.safeDrawingPadding().padding(contentPadding)) {
-                    val scale = (maxHeight / 400.dp).coerceIn(1f, 1.7f)
-                    Column(Modifier.fillMaxSize().padding(horizontal = 40.dp, vertical = 16.dp)) {
-                        session.track?.let {
+                    val height = maxHeight
+                    val scale = carTextScale(maxWidth, height)
+                    Column(
+                        Modifier.fillMaxSize().padding(
+                            horizontal = (maxWidth * 0.05f).coerceIn(12.dp, 40.dp),
+                            vertical = (height * 0.035f).coerceIn(4.dp, 16.dp),
+                        ),
+                    ) {
+                        // 低い画面では、曲名より歌詞に場所を使う。
+                        session.track?.takeIf { height >= 180.dp }?.let {
                             Text(
                                 listOfNotNull(it.title, it.artist).joinToString(" — "),
                                 Modifier.padding(bottom = 16.dp),
@@ -59,14 +67,20 @@ internal fun CarLyrics(
                         val synced = session.status as? LyricsStatus.Synced
                         if (notice == null && synced != null) {
                             FlowingLyrics(
-                                session, synced.timeline, settings.copy(theme = theme, textScale = settings.textScale * scale),
+                                session, synced.timeline,
+                                settings.copy(
+                                    theme = theme,
+                                    textScale = settings.textScale * scale,
+                                    // 行数を絞っていなければ、画面の下まで歌詞で埋める。
+                                    contextLines = if (settings.contextLines >= AppSettings().contextLines) Int.MAX_VALUE else settings.contextLines,
+                                ),
                                 elapsedMs, Modifier.weight(1f).fillMaxWidth(),
                             )
                         } else {
                             Text(
                                 stringResource((notice ?: Notice.SEARCHING).screenText()),
-                                Modifier.padding(top = 32.dp),
-                                style = MaterialTheme.typography.headlineSmall,
+                                Modifier.padding(top = (height * 0.08f).coerceAtMost(32.dp)),
+                                style = if (scale < 1f) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                             )
                         }
                     }
@@ -74,4 +88,14 @@ internal fun CarLyrics(
             }
         }
     }
+}
+
+/**
+ * 歌詞の文字の倍率。高さと幅のうち、余裕のないほうに合わせる。
+ *
+ * 分割表示で狭くなっても1行に10文字ほど入り、全画面では広さに見合う大きさになる。
+ */
+internal fun carTextScale(width: Dp, height: Dp): Float {
+    val byHeight = maxOf(height / 400.dp, (height / 300.dp).coerceAtMost(1f))
+    return minOf(byHeight, width / 360.dp).coerceIn(0.7f, 2.5f)
 }

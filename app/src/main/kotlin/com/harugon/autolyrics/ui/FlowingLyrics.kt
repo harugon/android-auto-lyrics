@@ -69,7 +69,7 @@ private const val SEEK_DECAY_MS = 110f
 
 /** 画面に出す分だけ配置する、現在行の前後の行数。 */
 private const val ROWS_BEFORE = 6
-private const val ROWS_AFTER = 9
+private const val ROWS_AFTER = 14
 
 /** 文字の配置結果。再生中は変わらないので、曲・幅・文字サイズが変わったときだけ計算する。 */
 private class Row(val line: LyricLine, val layout: TextLayoutResult?, val height: Float) {
@@ -89,6 +89,7 @@ private class Row(val line: LyricLine, val layout: TextLayoutResult?, val height
 
 private class Rows(val rows: List<Row>, gap: Float) {
     val lines = rows.map { it.line }
+    val tallest = rows.maxOfOrNull { it.height } ?: 0f
     val tops = FloatArray(rows.size).also { tops ->
         for (i in 1 until rows.size) tops[i] = tops[i - 1] + rows[i - 1].height + gap
     }
@@ -136,6 +137,8 @@ fun FlowingLyrics(
         val rows = remember(measurer, timeline, style, width, density) {
             measure(measurer, timeline, style, width, with(density) { 20.dp.toPx() })
         }
+        // 狭い画面で折り返しの多い行が下にはみ出すときは、入るところまで上げる。
+        val anchor = (viewport * ANCHOR).coerceAtMost((viewport - rows.tallest).coerceAtLeast(0f))
         val player = remember(rows) { FlowState(rows) }
         val current by rememberUpdatedState(session)
         val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -159,7 +162,7 @@ fun FlowingLyrics(
         val visible = (index - ROWS_BEFORE).coerceAtLeast(0)..(index + ROWS_AFTER).coerceAtMost(rows.rows.lastIndex)
         for (i in visible) key(i) {
             LyricRow(
-                rows, i, player, color, viewport, animated,
+                rows, i, player, color, anchor, animated,
                 contextLines = settings.contextLines,
                 blur = animated && !contrast,
                 dim = if (contrast) 0.62f else LyricMotion.DIM_ALPHA,
@@ -211,7 +214,7 @@ private fun LyricRow(
     index: Int,
     player: FlowState,
     color: Color,
-    viewport: Float,
+    anchor: Float,
     animated: Boolean,
     contextLines: Int,
     blur: Boolean,
@@ -240,7 +243,7 @@ private fun LyricRow(
                 } else {
                     rows.tops[index] - (rows.tops.indices.lastOrNull { rows.lines[it].timeMs <= t }?.let { rows.tops[it] } ?: 0f)
                 }
-                translationY = viewport * ANCHOR + y + player.residual
+                translationY = anchor + y + player.residual
                 val scale = LyricMotion.INACTIVE_SCALE + (1f - LyricMotion.INACTIVE_SCALE) * focus
                 scaleX = scale
                 scaleY = scale

@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
+import android.hardware.display.DisplayManager
 import android.view.Surface
 import android.view.View
 import androidx.car.app.SurfaceContainer
@@ -30,6 +32,7 @@ import com.harugon.autolyrics.car.SurfaceHost
 import com.harugon.autolyrics.car.SurfaceHostFactory
 import com.harugon.autolyrics.car.SurfaceInsets
 import com.harugon.autolyrics.car.SurfaceViewTreeOwners
+import com.harugon.autolyrics.car.VirtualDisplaySurfaceHostFactory
 import com.harugon.autolyrics.core.lyrics.LyricsSession
 import com.harugon.autolyrics.core.model.CarConditions
 import com.harugon.autolyrics.core.model.CarLink
@@ -42,6 +45,7 @@ import com.harugon.autolyrics.core.model.Track
 import com.harugon.autolyrics.core.model.WidgetMode
 import com.harugon.autolyrics.core.playback.MediaCommand
 import com.harugon.autolyrics.firebase.FirebaseServices
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -172,43 +176,90 @@ class CarNavTest {
             renderer.onVisibleAreaChanged(Rect(10, 20, 760, 450))
             assertEquals(SurfaceInsets(leftPx = 10, topPx = 20, rightPx = 40, bottomPx = 30), latestInsets?.value)
 
-            // サイズ・DPI変更で旧Hostを解放して再生成する。
+            // サイズ・DPI変更では作り直さず差し替え、前のSurfaceだけを解放する。
             val surface1Again = Surface(texture1)
             val resized = SurfaceContainer(surface1Again, 1280, 720, 240)
             renderer.onSurfaceAvailable(resized)
-            assertEquals(2, created.size)
-            assertTrue(created[0].released)
+            assertEquals(1, created.size)
+            assertFalse(created[0].released)
+            assertEquals(listOf(Triple(1280, 720, 240)), created[0].updates)
             assertFalse(surface1.isValid)
-            assertFalse(created[1].released)
+            assertTrue(surface1Again.isValid)
+            // 小さいときの見える範囲を、広がった画面に使わない。
             assertEquals(SurfaceInsets.Zero, latestInsets?.value)
+
+            // 見える範囲が大きさより先に届いても、広げた後・縮めた後に正しく効く。
+            renderer.onVisibleAreaChanged(Rect(0, 80, 1920, 1080))
+            renderer.onSurfaceAvailable(SurfaceContainer(surface1Again, 1920, 1080, 240))
+            assertEquals(SurfaceInsets(topPx = 80), latestInsets?.value)
+            renderer.onVisibleAreaChanged(Rect(0, 0, 600, 700))
+            renderer.onSurfaceAvailable(SurfaceContainer(surface1Again, 640, 720, 240))
+            assertEquals(SurfaceInsets(rightPx = 40, bottomPx = 20), latestInsets?.value)
+            // 画面の外を指す範囲は使わない。
+            renderer.onVisibleAreaChanged(Rect(700, 0, 900, 720))
+            assertEquals(SurfaceInsets.Zero, latestInsets?.value)
+            assertEquals(1, created.size)
+            assertTrue(surface1Again.isValid)
 
             // Sessionライフサイクルの遷移がアクティブHostへ伝わる。
             owner.moveTo(Lifecycle.State.RESUMED)
-            assertEquals(Lifecycle.State.RESUMED, created[1].lastState)
+            assertEquals(Lifecycle.State.RESUMED, created[0].lastState)
 
             // 破棄の通知では、実機と同じく受け取り時とは別のSurfaceオブジェクトが届く。
             renderer.onSurfaceDestroyed(SurfaceContainer(Surface(texture1), 1280, 720, 240))
-            assertTrue(created[1].released)
+            assertTrue(created[0].released)
             assertFalse(surface1Again.isValid)
 
             // カメラの割り込みなどで破棄された後、新しいSurfaceが届けば作り直す。
             renderer.onSurfaceAvailable(SurfaceContainer(surface2, 1280, 720, 240))
-            assertEquals(3, created.size)
-            assertEquals(Lifecycle.State.RESUMED, created[2].lastState)
-            assertFalse(created[2].released)
+            assertEquals(2, created.size)
+            assertEquals(Lifecycle.State.RESUMED, created[1].lastState)
+            assertFalse(created[1].released)
 
             // SessionのON_DESTROYでSurfaceDestroyed未呼び出しでも解放される。
             owner.moveTo(Lifecycle.State.DESTROYED)
-            assertTrue(created[2].released)
+            assertTrue(created[1].released)
 
             // 破棄後は新たなSurfaceを受け付けない。
             renderer.onSurfaceAvailable(SurfaceContainer(Surface(texture2), 800, 480, 160))
-            assertEquals(3, created.size)
+            assertEquals(2, created.size)
         } finally {
             surface1.release()
             texture1.release()
             surface2.release()
             texture2.release()
+        }
+    }
+
+    @Test
+    @Config(application = AutoLyricsApp::class)
+    fun `大きさが変わると、同じ仮想ディスプレイと画面のまま追従する`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val displays = context.getSystemService(DisplayManager::class.java)
+        fun virtual() = displays.displays.filter { it.name == "AutoLyricsCarDisplay" }
+        val owner = FakeLifecycleOwner()
+        owner.moveTo(Lifecycle.State.RESUMED)
+        val renderer = LyricsSurfaceRenderer(owner.lifecycle, VirtualDisplaySurfaceHostFactory(context, context.appContainer))
+        val texture = SurfaceTexture(1)
+        try {
+            renderer.onSurfaceAvailable(SurfaceContainer(Surface(texture), 800, 480, 160))
+            shadowOf(context.mainLooper).idleFor(100, TimeUnit.MILLISECONDS)
+            val id = virtual().single().displayId
+            for ((w, h) in listOf(1920 to 1080, 300 to 480)) {
+                renderer.onSurfaceAvailable(SurfaceContainer(Surface(texture), w, h, 200))
+                shadowOf(context.mainLooper).idleFor(100, TimeUnit.MILLISECONDS)
+                val display = virtual().single()
+                assertEquals(id, display.displayId)
+                @Suppress("DEPRECATION")
+                val size = Point().also(display::getRealSize)
+                assertEquals(Point(w, h), size)
+            }
+            renderer.onSurfaceDestroyed(SurfaceContainer(Surface(texture), 300, 480, 200))
+            shadowOf(context.mainLooper).idleFor(100, TimeUnit.MILLISECONDS)
+            assertTrue(virtual().isEmpty())
+        } finally {
+            owner.moveTo(Lifecycle.State.DESTROYED)
+            texture.release()
         }
     }
 
@@ -251,6 +302,11 @@ class CarNavTest {
     ) : SurfaceHost {
         var lastState: Lifecycle.State = initialState
         var released: Boolean = false
+        val updates = mutableListOf<Triple<Int, Int, Int>>()
+
+        override fun update(surfaceContainer: SurfaceContainer) {
+            updates += Triple(surfaceContainer.width, surfaceContainer.height, surfaceContainer.dpi)
+        }
 
         override fun setLifecycleState(state: Lifecycle.State) {
             lastState = state
