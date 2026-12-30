@@ -98,7 +98,9 @@ class ControlScreenTest {
         val bitmap = Bitmap.createBitmap(432, 432, Bitmap.Config.ARGB_8888)
         icon.setBounds(0, 0, 432, 432)
         icon.draw(Canvas(bitmap))
-        assertEquals(0xFFFFFFFF.toInt(), bitmap.getPixel(200, 216))
+        // 四角は白く、現在行の線は切り抜かれて背景の青が見える。
+        assertEquals(0xFFFFFFFF.toInt(), bitmap.getPixel(216, 100))
+        assertEquals(0xFF1565D8.toInt(), bitmap.getPixel(216, 216))
         saveScreenshot("icon-nav", bitmap)
     }
 }
