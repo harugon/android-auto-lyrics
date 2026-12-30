@@ -87,7 +87,11 @@ App Checkが守るのはFirebaseのサービスで、LRCLIBは対象外。今の
 - `PLAY_WORKLOAD_IDENTITY_PROVIDER`: `projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/github/providers/auto-lyrics`
 - `PLAY_SERVICE_ACCOUNT`: 手順 1 で作成したサービスアカウントのメールアドレス（`<sa-name>@<project-id>.iam.gserviceaccount.com`）
 
-2 つの値が設定されていると、`https://www.googleapis.com/auth/androidpublisher` スコープの短期アクセストークンを取得し、内部テストに公開する。Play 側がアプリを下書き扱いにしていて公開を断った場合は、下書きのリリースとして上げ、ジョブに警告を出す。そのときは Play Console の「内部テスト」で公開する。いずれかの値が未設定（空）の場合はアップロードだけをスキップし、`carGameBeta` の配信と GitHub Releases 作成はそのまま完了する。
+2 つの値が設定されていると、`https://www.googleapis.com/auth/androidpublisher` スコープの短期アクセストークンを取得し、内部テストに公開する。Play 側がアプリを下書き扱いにしていて公開を断った場合は、下書きのリリースとして上げ、ジョブに警告を出す。そのときは Play Console の「内部テスト」で公開する。
+
+**このアプリは内部テストから外に出さない。** API の確定処理は、Play Console で送っていないほかの変更もまとめて送る。そのため、内部テスト以外のトラックにリリースがあるとき、または審査中の変更があるときは、何も上げずに失敗させる。ストアの掲載情報など、トラック以外の未送信の変更は検出できないので、Play Console に残さない。
+
+いずれかの値が未設定（空）の場合はアップロードだけをスキップし、`carGameBeta` の配信と GitHub Releases 作成はそのまま完了する。
 
 ### 4. スマートフォン側
 

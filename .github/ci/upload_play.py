@@ -5,6 +5,9 @@
 
 審査前のアプリでは、API からは下書きのリリースしか作れないことがある。その場合は下書きで上げ、
 Play Console で公開ボタンを押すよう案内する。
+
+このアプリは内部テストから外に出さない。編集の確定（commit）は、送っていないほかの変更もまとめて送るため、
+内部テスト以外にリリースがあるとき、または審査中の変更があるときは、何も上げずに止める。
 """
 from __future__ import annotations
 
@@ -50,8 +53,12 @@ def upload(package: str, version_code: int, name: str, aab: Path, token: str) ->
     committed = False
     try:
         # 同じ実行をやり直したときは、上げ直さない。
-        track = call("GET", f"{app}/edits/{edit}/tracks/{TRACK}", token)
-        if any(str(version_code) in r.get("versionCodes", []) for r in track.get("releases", [])):
+        tracks = call("GET", f"{app}/edits/{edit}/tracks", token).get("tracks", [])
+        others = [t["track"] for t in tracks if t["track"] != TRACK and t.get("releases")]
+        if others:
+            raise PlayError(f"内部テスト以外のトラックにリリースがあるため、止めました: {', '.join(others)}")
+        internal = [r for t in tracks if t["track"] == TRACK for r in t.get("releases", [])]
+        if any(str(version_code) in r.get("versionCodes", []) for r in internal):
             return "exists"
 
         bundle = call("POST", f"/upload{app}/edits/{edit}/bundles?uploadType=media", token, data=aab.read_bytes())
@@ -63,7 +70,7 @@ def upload(package: str, version_code: int, name: str, aab: Path, token: str) ->
                 "track": TRACK,
                 "releases": [{"name": name, "versionCodes": [str(version_code)], "status": status}],
             })
-            call("POST", f"{app}/edits/{edit}:commit", token)
+            call("POST", f"{app}/edits/{edit}:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW", token)
 
         result = "published"
         try:
