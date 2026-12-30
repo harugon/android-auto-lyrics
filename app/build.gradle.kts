@@ -69,6 +69,8 @@ android {
         buildConfigField("boolean", "IN_APP_UPDATE", "false")
         // Firebaseの初期化を有効にするか。applicationIdが異なるcarNavでは無効化する。
         buildConfigField("boolean", "FIREBASE_ENABLED", "true")
+        // 車載画面に歌詞を出すナビ版か。スマートフォン側は操作だけの画面にする。
+        buildConfigField("boolean", "NAV_APP", "false")
     }
 
     signingConfigs {
@@ -117,6 +119,7 @@ android {
             applicationIdSuffix = ".nav"
             buildConfigField("boolean", "CAR_LYRICS_TEST", "true")
             buildConfigField("boolean", "FIREBASE_ENABLED", "false")
+            buildConfigField("boolean", "NAV_APP", "true")
         }
     }
 

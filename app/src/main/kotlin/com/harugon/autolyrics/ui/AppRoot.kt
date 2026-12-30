@@ -62,7 +62,11 @@ import com.harugon.autolyrics.widget.LyricsWidgetReceiver
 import kotlinx.coroutines.launch
 
 private enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
-    LYRICS(R.string.tab_lyrics, R.drawable.ic_lyrics),
+    /** 最初に開く画面。ナビ版では歌詞を出さず、操作だけにする。 */
+    LYRICS(
+        if (BuildConfig.NAV_APP) R.string.tab_controls else R.string.tab_lyrics,
+        if (BuildConfig.NAV_APP) R.drawable.ic_play_arrow else R.drawable.ic_lyrics,
+    ),
     SETTINGS(R.string.tab_settings, R.drawable.ic_settings),
     CAR(R.string.tab_car, R.drawable.ic_directions_car),
 }
@@ -155,21 +159,23 @@ fun AppRoot(container: AppContainer) {
                 }
                 Box(Modifier.weight(1f)) {
                     when (tab) {
-                        Tab.LYRICS -> LyricsScreen(
-                            session = session,
-                            settings = settings,
-                            cover = cover,
-                            accessGranted = granted,
-                            onGrant = { openAccessSettings(context) },
-                            onChoose = { choosing = true },
-                            onRefresh = {
+                        Tab.LYRICS -> {
+                            val onGrant = { openAccessSettings(context) }
+                            val onChoose = { choosing = true }
+                            val onRefresh = {
                                 if (!container.coordinator.refresh()) toast(context, R.string.refresh_too_soon)
-                            },
-                            onOffset = { offset ->
+                            }
+                            val onOffset = { offset: Long ->
                                 track?.let { container.scope.launch { container.coordinator.setOffset(it, offset) } }
-                            },
-                            onCommand = container.playback::send,
-                        )
+                                Unit
+                            }
+                            val onCommand = container.playback::send
+                            if (BuildConfig.NAV_APP) {
+                                ControlScreen(session, settings, cover, granted, onGrant, onChoose, onRefresh, onOffset, onCommand)
+                            } else {
+                                LyricsScreen(session, settings, cover, granted, onGrant, onChoose, onRefresh, onOffset, onCommand)
+                            }
+                        }
                         Tab.SETTINGS -> {
                             val seen by container.playback.seenPackages.collectAsStateWithLifecycle()
                             SettingsScreen(

@@ -79,7 +79,7 @@ internal fun PlayerPanel(
     onOffset: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val source = session.source as? PlaybackSource.Active ?: return
+    if (session.source !is PlaybackSource.Active) return
     val motion = MaterialTheme.motionScheme
     val threshold = with(LocalDensity.current) { 24.dp.toPx() }
     var dragged by remember { mutableFloatStateOf(0f) }
@@ -98,16 +98,32 @@ internal fun PlayerPanel(
             enter = expandVertically(motion.defaultSpatialSpec(), Alignment.Top) + fadeIn(motion.defaultEffectsSpec()),
             exit = shrinkVertically(motion.defaultSpatialSpec(), Alignment.Top) + fadeOut(motion.fastEffectsSpec()),
         ) {
-            Column(
+            PlayerControls(
+                session, animated, elapsedMs, onCommand, onChoose, onRefresh, onOffset,
                 Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Progress(source, animated, elapsedMs)
-                Transport(source.snapshot.state, onCommand)
-                if (session.status is LyricsStatus.Synced) Offsets(session.offsetMs, onOffset)
-                Links(session.status, onChoose, onRefresh)
-            }
+            )
         }
+    }
+}
+
+/** 再生位置、再生の操作、時刻補正と歌詞の選択。再生中の曲がなければ何も出さない。 */
+@Composable
+internal fun PlayerControls(
+    session: LyricsSession,
+    animated: Boolean,
+    elapsedMs: () -> Long,
+    onCommand: (MediaCommand) -> Unit,
+    onChoose: () -> Unit,
+    onRefresh: () -> Unit,
+    onOffset: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val source = session.source as? PlaybackSource.Active ?: return
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Progress(source, animated, elapsedMs)
+        Transport(source.snapshot.state, onCommand)
+        if (session.status is LyricsStatus.Synced) Offsets(session.offsetMs, onOffset)
+        Links(session.status, onChoose, onRefresh)
     }
 }
 

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ナビの現在地を表す矢印。歌詞の版と見分けられるよう、形も背景の色も変える。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,31L36,73L54,64.5L72,73Z"
+        android:strokeWidth="5"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineJoin="round" />
+    <!-- 右半分に影を付け、折り目のある矢印に見せる。 -->
+    <path
+        android:fillColor="#B9D3F8"
+        android:pathData="M54,31L72,73L54,64.5Z" />
+</vector>
