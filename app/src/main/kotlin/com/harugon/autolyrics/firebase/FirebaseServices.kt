@@ -43,7 +43,7 @@ data class RemoteFlags(
  * 曲名・アーティスト・歌詞・通知の内容は、どの機能にも渡さない。
  */
 class FirebaseServices(private val context: Context) {
-    val available: Boolean = FirebaseApp.getApps(context).isNotEmpty()
+    val available: Boolean = BuildConfig.FIREBASE_ENABLED && FirebaseApp.getApps(context).isNotEmpty()
 
     private val _flags = MutableStateFlow(RemoteFlags())
     val flags: StateFlow<RemoteFlags> = _flags

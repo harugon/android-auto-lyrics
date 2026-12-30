@@ -154,6 +154,8 @@ fun SettingsScreen(
             }
         }
 
+        com.harugon.autolyrics.update.AppUpdates.SettingsContent()
+
         Section(R.string.section_data) {
             Body(stringResource(R.string.data_explanation))
             Toggle(R.string.send_usage, settings.sendUsage) { on -> onChange { it.copy(sendUsage = on) } }

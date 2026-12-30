@@ -3,6 +3,7 @@ package com.harugon.autolyrics
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -20,8 +21,10 @@ import com.harugon.autolyrics.core.model.PlaybackSnapshot
 import com.harugon.autolyrics.core.model.PlaybackSource
 import com.harugon.autolyrics.core.model.Track
 import com.harugon.autolyrics.core.storage.AppSettings
+import com.harugon.autolyrics.ui.CarLyrics
 import com.harugon.autolyrics.ui.Cover
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +47,15 @@ class CarLyricsTest {
         assertEquals(listOf(CarLyricsActivity::class.java.name), found.map { it.name })
         assertEquals(true, found.single().exported)
         assertEquals(ApplicationInfo.CATEGORY_GAME, context.applicationInfo.category)
+        assertEquals("com.harugon.autolyrics", context.packageName)
+        assertEquals("Auto Lyrics", context.getString(R.string.app_name))
+        val appInfo = context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+        assertTrue(appInfo.metaData?.containsKey("com.google.android.gms.car.application") != true)
+        val navServices = context.packageManager.queryIntentServices(
+            Intent("androidx.car.app.CarAppService").setPackage(context.packageName),
+            0,
+        )
+        assertTrue(navServices.isEmpty())
         Robolectric.buildActivity(CarLyricsActivity::class.java).setup().pause().stop().destroy()
     }
 
