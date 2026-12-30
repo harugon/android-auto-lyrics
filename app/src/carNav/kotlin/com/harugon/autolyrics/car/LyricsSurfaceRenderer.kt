@@ -15,12 +15,15 @@ import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -51,7 +54,8 @@ internal data class SurfaceInsets(
         val Zero = SurfaceInsets()
 
         fun fromVisibleArea(visibleArea: Rect, width: Int, height: Int): SurfaceInsets {
-            if (visibleArea.isEmpty || width <= 0 || height <= 0) return Zero
+            // 画面の外を指す範囲は使わない。余白が画面より大きくなり、歌詞が消えてしまう。
+            if (visibleArea.isEmpty || !Rect.intersects(visibleArea, Rect(0, 0, width, height))) return Zero
             return SurfaceInsets(
                 leftPx = visibleArea.left.coerceIn(0, width),
                 topPx = visibleArea.top.coerceIn(0, height),
@@ -64,6 +68,9 @@ internal data class SurfaceInsets(
 
 internal interface SurfaceHost {
     fun setLifecycleState(state: Lifecycle.State)
+
+    /** 描画を続けたまま、描画先と大きさを差し替える。 */
+    fun update(surfaceContainer: SurfaceContainer)
     fun release()
 }
 
@@ -91,6 +98,7 @@ internal class LyricsSurfaceRenderer(
     )
 
     private val insetsState = mutableStateOf(SurfaceInsets.Zero)
+    private var visibleArea: Rect? = null
     private var activeSpec: SurfaceSpec? = null
     private var activeHost: SurfaceHost? = null
     private var released = false
@@ -124,10 +132,20 @@ internal class LyricsSurfaceRenderer(
             return
         }
         val spec = SurfaceSpec(surface, surfaceContainer.width, surfaceContainer.height, surfaceContainer.dpi)
-        if (spec == activeSpec && activeHost != null) return
+        val previous = activeSpec
+        val host = activeHost
+        if (previous != null && host != null) {
+            if (spec == previous) return
+            // 同じSurfaceのまま大きさだけが変わることがある。作り直すと、前の仮想ディスプレイが手放す前に
+            // 次がつなごうとして失敗しうるため、つないだまま差し替える。
+            visibleArea = visibleArea?.takeIf { fitsAfterResize(it, previous, spec) }
+            activeSpec = spec
+            applyVisibleArea()
+            host.update(surfaceContainer)
+            if (previous.surface !== surface) previous.surface.release()
+            return
+        }
 
-        releaseActiveHost()
-        insetsState.value = SurfaceInsets.Zero
         val created = hostFactory.create(surfaceContainer, targetLifecycleState(), insetsState)
         if (created == null) {
             log("描画先: 仮想ディスプレイを作れない")
@@ -146,9 +164,36 @@ internal class LyricsSurfaceRenderer(
     }
 
     override fun onVisibleAreaChanged(visibleArea: Rect) {
-        val spec = activeSpec ?: return
+        if (activeSpec == null) return
         log("描画先: 見える範囲 ${visibleArea.toShortString()}")
-        insetsState.value = SurfaceInsets.fromVisibleArea(visibleArea, spec.width, spec.height)
+        this.visibleArea = Rect(visibleArea)
+        applyVisibleArea()
+    }
+
+    override fun onStableAreaChanged(stableArea: Rect) {
+        log("描画先: 常に見える範囲 ${stableArea.toShortString()}")
+    }
+
+    private fun applyVisibleArea() {
+        val spec = activeSpec
+        val area = visibleArea
+        insetsState.value = if (spec == null || area == null) {
+            SurfaceInsets.Zero
+        } else {
+            SurfaceInsets.fromVisibleArea(area, spec.width, spec.height)
+        }
+    }
+
+    /**
+     * 大きさが変わる前に届いた「見える範囲」を、変わった後も使えるか。
+     *
+     * 前の大きさに対する範囲を広がった画面に使うと、歌詞が画面の一部にしか出なくなる。
+     */
+    private fun fitsAfterResize(area: Rect, before: SurfaceSpec, after: SurfaceSpec): Boolean {
+        if (before.width == after.width && before.height == after.height) return true
+        if (!Rect(0, 0, after.width, after.height).contains(area)) return false
+        val grew = after.width > before.width || after.height > before.height
+        return !grew || !Rect(0, 0, before.width, before.height).contains(area)
     }
 
     fun release() {
@@ -163,6 +208,7 @@ internal class LyricsSurfaceRenderer(
         val surface = activeSpec?.surface
         activeHost = null
         activeSpec = null
+        visibleArea = null
         insetsState.value = SurfaceInsets.Zero
         host?.release()
         // 受け取ったSurfaceは、使い終えたら必ず解放するようSurfaceCallbackで定められている。
@@ -241,13 +287,16 @@ internal class VirtualDisplaySurfaceHostFactory(
 
         val owners = SurfaceViewTreeOwners()
         owners.moveTo(initialState)
+        val dpi = mutableIntStateOf(surfaceContainer.dpi)
         val presentation = try {
             LyricsPresentation(context, virtualDisplay.display, owners) {
                 val session by container.coordinator.session.collectAsStateWithLifecycle()
                 val settings by container.settings.collectAsStateWithLifecycle()
                 val cover by container.cover.collectAsStateWithLifecycle()
                 val surfaceInsets = insets.value
-                val contentPadding = with(LocalDensity.current) {
+                // 画面の密度は、システムの設定変更が届くのを待たず、車から届いた値を使う。
+                val density = Density(dpi.intValue / 160f, LocalDensity.current.fontScale)
+                val contentPadding = with(density) {
                     PaddingValues.Absolute(
                         left = surfaceInsets.leftPx.toDp(),
                         top = surfaceInsets.topPx.toDp(),
@@ -255,7 +304,9 @@ internal class VirtualDisplaySurfaceHostFactory(
                         bottom = surfaceInsets.bottomPx.toDp(),
                     )
                 }
-                CarLyrics(session, settings, cover, contentPadding = contentPadding)
+                CompositionLocalProvider(LocalDensity provides density) {
+                    CarLyrics(session, settings, cover, contentPadding = contentPadding)
+                }
             }.also { it.show() }
         } catch (error: RuntimeException) {
             owners.destroy()
@@ -264,12 +315,24 @@ internal class VirtualDisplaySurfaceHostFactory(
         }
 
         val drawing = watchDrawing(presentation)
+        presentation.composeView?.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                log.add("アプリの描画: 大きさ ${right - left}x${bottom - top}")
+            }
+        }
 
         return object : SurfaceHost {
             private var hostReleased = false
 
             override fun setLifecycleState(state: Lifecycle.State) {
                 if (!hostReleased) owners.moveTo(state)
+            }
+
+            override fun update(surfaceContainer: SurfaceContainer) {
+                if (hostReleased) return
+                dpi.intValue = surfaceContainer.dpi
+                virtualDisplay.resize(surfaceContainer.width, surfaceContainer.height, surfaceContainer.dpi)
+                virtualDisplay.surface = surfaceContainer.surface
             }
 
             override fun release() {
