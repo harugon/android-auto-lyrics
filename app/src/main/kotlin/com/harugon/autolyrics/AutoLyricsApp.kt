@@ -23,8 +23,10 @@ import com.harugon.autolyrics.firebase.LrclibMetrics
 import com.harugon.autolyrics.firebase.PushService
 import com.harugon.autolyrics.ui.Cover
 import com.harugon.autolyrics.update.AppUpdates
+import com.harugon.autolyrics.widget.CarDisplayLog
 import com.harugon.autolyrics.widget.LyricsDocument
 import com.harugon.autolyrics.widget.LyricsWidgetUpdater
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +66,7 @@ class AppContainer(private val context: Context) {
     val settingsStore = SettingsStore(context.settingsDataStore)
     val lyricsStore = RoomLyricsStore.create(context)
     val playback = PlaybackMonitor(context)
+    val carDisplayLog = CarDisplayLog(File(context.noBackupFilesDir, "car-display.log"))
     val repository = LyricsRepository(LrclibClient(userAgent(), http = http()), lyricsStore)
     val coordinator = LyricsCoordinator(playback.source, repository, lyricsStore, scope)
 
@@ -97,6 +100,7 @@ class AppContainer(private val context: Context) {
     ).stateIn(scope, SharingStarted.Eagerly, WidgetContent(restricted = true))
 
     fun start() {
+        carDisplayLog.start(scope)
         PushService.createChannel(context)
         firebase.start(scope, coordinator.session, settingsStore.settings.map { it.sendUsage })
         playback.start(

@@ -137,6 +137,8 @@
     <string name="car_display_phone">スマートフォンの画面</string>
     <string name="car_display_external">外部ディスプレイ（ID %1$d）</string>
     <string name="car_display_unknown">表示先の情報なし</string>
+    <string name="car_display_log">車載画面の表示の記録</string>
+    <string name="car_display_log_note">表示が止まった原因を調べるための記録です。端末の外には送りません。曲名や歌詞は含みません。</string>
     <string name="car_reload">更新</string>
     <string name="car_copy">診断結果をコピー</string>
     <string name="copied">コピーしました</string>

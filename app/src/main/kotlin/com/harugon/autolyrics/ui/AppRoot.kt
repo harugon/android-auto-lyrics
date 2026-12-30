@@ -205,8 +205,10 @@ fun AppRoot(container: AppContainer) {
                         }
                         Tab.CAR -> {
                             val conditions by container.carConditions.collectAsStateWithLifecycle()
+                            val displayLog by container.carDisplayLog.entries.collectAsStateWithLifecycle()
                             CarScreen(
                                 conditions,
+                                displayLog = displayLog,
                                 testLyrics = settings.carLyricsTest.takeIf { BuildConfig.CAR_LYRICS_TEST },
                                 onTestLyrics = { on -> scope.launch { container.settingsStore.update { it.copy(carLyricsTest = on) } } },
                             ) { CarDiagnostics.collect(context) }

@@ -32,6 +32,9 @@ import com.harugon.autolyrics.core.model.CarLink
 import com.harugon.autolyrics.widget.CarDiagnostics
 import com.harugon.autolyrics.widget.WidgetInstance
 
+/** 画面に出す記録の行数。コピーには全件を含める。 */
+private const val LOG_SHOWN = 40
+
 /** 仕様書P0の実機確認で、ホストの対応状況を記録するための画面。 */
 @Composable
 fun CarScreen(
@@ -39,6 +42,8 @@ fun CarScreen(
     /** テスト用ビルドでの表示の有無。それ以外のビルドではnull。 */
     testLyrics: Boolean?,
     onTestLyrics: (Boolean) -> Unit,
+    /** 車載画面の表示の記録。記録がなければ項目ごと出さない。 */
+    displayLog: List<String> = emptyList(),
     collect: () -> CarDiagnostics,
 ) {
     val context = LocalContext.current
@@ -78,10 +83,14 @@ fun CarScreen(
             if (instances.isEmpty()) Body(stringResource(R.string.car_no_instances))
             instances.forEach { Item(it) }
         }
+        if (displayLog.isNotEmpty()) Section(R.string.car_display_log) {
+            Body(stringResource(R.string.car_display_log_note))
+            Body(displayLog.takeLast(LOG_SHOWN).joinToString("\n"))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ diagnostics = collect() }, ButtonDefaults.shapes()) { Text(stringResource(R.string.car_reload)) }
             FilledTonalButton({
-                val report = (environment + instances).joinToString("\n") { "${it.first}: ${it.second}" }
+                val report = ((environment + instances).map { "${it.first}: ${it.second}" } + displayLog).joinToString("\n")
                 context.getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("diagnostics", report))
                 toast(context, R.string.copied)

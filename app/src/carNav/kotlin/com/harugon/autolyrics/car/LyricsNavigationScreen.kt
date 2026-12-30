@@ -66,7 +66,7 @@ internal class LyricsNavigationScreen(
             .build()
 }
 
-private fun LyricsSession.isActivePlayback(): Boolean {
+internal fun LyricsSession.isActivePlayback(): Boolean {
     val state = (source as? PlaybackSource.Active)?.snapshot?.state
     return state == PlayState.PLAYING || state == PlayState.BUFFERING
 }
