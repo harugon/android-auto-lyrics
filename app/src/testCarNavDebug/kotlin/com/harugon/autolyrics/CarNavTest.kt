@@ -173,10 +173,12 @@ class CarNavTest {
             assertEquals(SurfaceInsets(leftPx = 10, topPx = 20, rightPx = 40, bottomPx = 30), latestInsets?.value)
 
             // サイズ・DPI変更で旧Hostを解放して再生成する。
-            val resized = SurfaceContainer(surface1, 1280, 720, 240)
+            val surface1Again = Surface(texture1)
+            val resized = SurfaceContainer(surface1Again, 1280, 720, 240)
             renderer.onSurfaceAvailable(resized)
             assertEquals(2, created.size)
             assertTrue(created[0].released)
+            assertFalse(surface1.isValid)
             assertFalse(created[1].released)
             assertEquals(SurfaceInsets.Zero, latestInsets?.value)
 
@@ -184,11 +186,15 @@ class CarNavTest {
             owner.moveTo(Lifecycle.State.RESUMED)
             assertEquals(Lifecycle.State.RESUMED, created[1].lastState)
 
-            // 新しいSurfaceへ切り替わった後に古いSurfaceの破棄が来ても無視する。
+            // 破棄の通知では、実機と同じく受け取り時とは別のSurfaceオブジェクトが届く。
+            renderer.onSurfaceDestroyed(SurfaceContainer(Surface(texture1), 1280, 720, 240))
+            assertTrue(created[1].released)
+            assertFalse(surface1Again.isValid)
+
+            // カメラの割り込みなどで破棄された後、新しいSurfaceが届けば作り直す。
             renderer.onSurfaceAvailable(SurfaceContainer(surface2, 1280, 720, 240))
             assertEquals(3, created.size)
-            assertTrue(created[1].released)
-            renderer.onSurfaceDestroyed(SurfaceContainer(surface1, 1280, 720, 240))
+            assertEquals(Lifecycle.State.RESUMED, created[2].lastState)
             assertFalse(created[2].released)
 
             // SessionのON_DESTROYでSurfaceDestroyed未呼び出しでも解放される。
@@ -196,7 +202,7 @@ class CarNavTest {
             assertTrue(created[2].released)
 
             // 破棄後は新たなSurfaceを受け付けない。
-            renderer.onSurfaceAvailable(SurfaceContainer(surface2, 800, 480, 160))
+            renderer.onSurfaceAvailable(SurfaceContainer(Surface(texture2), 800, 480, 160))
             assertEquals(3, created.size)
         } finally {
             surface1.release()

@@ -160,7 +160,7 @@ private fun TrackHeader(track: Track, image: ImageBitmap?, modifier: Modifier = 
 }
 
 @Composable
-private fun TrackNames(track: Track, titleLines: Int, modifier: Modifier = Modifier) {
+internal fun TrackNames(track: Track, titleLines: Int, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(
             track.title,
@@ -194,7 +194,7 @@ private fun PlainLyrics(notice: String, text: String, textScale: Float, modifier
 }
 
 @Composable
-private fun AccessRequest(onGrant: () -> Unit, modifier: Modifier) {
+internal fun AccessRequest(onGrant: () -> Unit, modifier: Modifier) {
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
@@ -207,7 +207,7 @@ private fun AccessRequest(onGrant: () -> Unit, modifier: Modifier) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Message(notice: Notice, onChoose: () -> Unit, modifier: Modifier) {
+internal fun Message(notice: Notice, onChoose: () -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)) {
         val connecting = notice == Notice.NO_PERMISSION
         if (connecting || notice == Notice.SEARCHING) LoadingIndicator(Modifier.size(64.dp))

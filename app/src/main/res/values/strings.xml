@@ -7,6 +7,7 @@
     <string name="preview_line">現在の歌詞がここに表示されます</string>
 
     <string name="tab_lyrics">歌詞</string>
+    <string name="tab_controls">操作</string>
     <string name="tab_settings">設定</string>
     <string name="tab_car">車載診断</string>
 
@@ -56,6 +57,7 @@
     <string name="offset_earlier">歌詞を早く</string>
     <string name="offset_later">歌詞を遅く</string>
     <string name="offset_reset">リセット</string>
+    <string name="lyrics_on_car">歌詞は車載画面に表示します。</string>
     <string name="lyrics_source">歌詞: LRCLIB</string>
 
     <!-- 候補画面 -->
@@ -137,6 +139,8 @@
     <string name="car_display_phone">スマートフォンの画面</string>
     <string name="car_display_external">外部ディスプレイ（ID %1$d）</string>
     <string name="car_display_unknown">表示先の情報なし</string>
+    <string name="car_display_log">車載画面の表示の記録</string>
+    <string name="car_display_log_note">表示が止まった原因を調べるための記録です。端末の外には送りません。曲名や歌詞は含みません。</string>
     <string name="car_reload">更新</string>
     <string name="car_copy">診断結果をコピー</string>
     <string name="copied">コピーしました</string>

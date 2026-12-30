@@ -22,6 +22,7 @@ class AppStartTest {
     @Test
     fun `権限なしで起動し、各画面を開ける`() {
         rule.onNodeWithText("通知へのアクセスを許可").assertExists()
+        rule.onNodeWithText(if (BuildConfig.NAV_APP) "操作" else "歌詞").assertIsDisplayed()
         rule.onNodeWithText("設定").performClick()
         rule.onNodeWithText("許可されていません").assertIsDisplayed()
         rule.onNodeWithText("車載診断").performClick()

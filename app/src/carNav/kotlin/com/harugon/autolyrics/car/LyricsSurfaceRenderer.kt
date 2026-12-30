@@ -4,7 +4,10 @@ import android.app.Presentation
 import android.content.Context
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Display
 import android.view.Surface
 import android.view.View
@@ -33,6 +36,10 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.harugon.autolyrics.AppContainer
 import com.harugon.autolyrics.ui.CarLyrics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal data class SurfaceInsets(
     val leftPx: Int = 0,
@@ -74,6 +81,7 @@ internal fun interface SurfaceHostFactory {
 internal class LyricsSurfaceRenderer(
     private val lifecycle: Lifecycle,
     private val hostFactory: SurfaceHostFactory,
+    private val log: (String) -> Unit = {},
 ) : SurfaceCallback {
     private data class SurfaceSpec(
         val surface: Surface,
@@ -104,10 +112,15 @@ internal class LyricsSurfaceRenderer(
     }
 
     override fun onSurfaceAvailable(surfaceContainer: SurfaceContainer) {
-        if (released) return
         val surface = surfaceContainer.surface
+        if (released) {
+            surface?.release()
+            return
+        }
+        log("描画先: 受け取り ${surfaceContainer.width}x${surfaceContainer.height} ${surfaceContainer.dpi}dpi 有効=${surface?.isValid}")
         if (surface == null || surfaceContainer.width <= 0 || surfaceContainer.height <= 0 || surfaceContainer.dpi <= 0) {
             releaseActiveHost()
+            surface?.release()
             return
         }
         val spec = SurfaceSpec(surface, surfaceContainer.width, surfaceContainer.height, surfaceContainer.dpi)
@@ -115,20 +128,26 @@ internal class LyricsSurfaceRenderer(
 
         releaseActiveHost()
         insetsState.value = SurfaceInsets.Zero
-        val created = hostFactory.create(surfaceContainer, targetLifecycleState(), insetsState) ?: return
+        val created = hostFactory.create(surfaceContainer, targetLifecycleState(), insetsState)
+        if (created == null) {
+            log("描画先: 仮想ディスプレイを作れない")
+            surface.release()
+            return
+        }
         activeSpec = spec
         activeHost = created
     }
 
     override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) {
-        val destroyedSurface = surfaceContainer.surface
-        // 既に新しいSurfaceへ切り替わった後に古いSurfaceの破棄通知が遅れて届いた場合は無視する。
-        if (activeSpec != null && destroyedSurface != null && activeSpec?.surface !== destroyedSurface) return
+        log("描画先: 破棄")
+        // Surfaceはプロセス間通信のたびに別のオブジェクトになるため、受け取ったときのものとは比べられない。
         releaseActiveHost()
+        surfaceContainer.surface?.release()
     }
 
     override fun onVisibleAreaChanged(visibleArea: Rect) {
         val spec = activeSpec ?: return
+        log("描画先: 見える範囲 ${visibleArea.toShortString()}")
         insetsState.value = SurfaceInsets.fromVisibleArea(visibleArea, spec.width, spec.height)
     }
 
@@ -141,10 +160,13 @@ internal class LyricsSurfaceRenderer(
 
     private fun releaseActiveHost() {
         val host = activeHost
+        val surface = activeSpec?.surface
         activeHost = null
         activeSpec = null
         insetsState.value = SurfaceInsets.Zero
         host?.release()
+        // 受け取ったSurfaceは、使い終えたら必ず解放するようSurfaceCallbackで定められている。
+        surface?.release()
     }
 
     private fun targetLifecycleState(): Lifecycle.State =
@@ -200,6 +222,7 @@ internal class VirtualDisplaySurfaceHostFactory(
         insets: State<SurfaceInsets>,
     ): SurfaceHost? {
         val surface = surfaceContainer.surface ?: return null
+        val log = container.carDisplayLog
         val displayManager = context.getSystemService(DisplayManager::class.java) ?: return null
         val virtualDisplay = displayManager.createVirtualDisplay(
             VIRTUAL_DISPLAY_NAME,
@@ -208,6 +231,12 @@ internal class VirtualDisplaySurfaceHostFactory(
             surfaceContainer.dpi,
             surface,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION or DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
+            object : VirtualDisplay.Callback() {
+                override fun onPaused() = log.add("仮想ディスプレイ: 一時停止")
+                override fun onResumed() = log.add("仮想ディスプレイ: 再開")
+                override fun onStopped() = log.add("仮想ディスプレイ: 終了")
+            },
+            Handler(Looper.getMainLooper()),
         ) ?: return null
 
         val owners = SurfaceViewTreeOwners()
@@ -234,6 +263,8 @@ internal class VirtualDisplaySurfaceHostFactory(
             throw error
         }
 
+        val drawing = watchDrawing(presentation)
+
         return object : SurfaceHost {
             private var hostReleased = false
 
@@ -244,6 +275,7 @@ internal class VirtualDisplaySurfaceHostFactory(
             override fun release() {
                 if (hostReleased) return
                 hostReleased = true
+                drawing.cancel()
                 presentation.composeView?.disposeComposition()
                 owners.destroy()
                 presentation.dismiss()
@@ -252,7 +284,33 @@ internal class VirtualDisplaySurfaceHostFactory(
         }
     }
 
+    /**
+     * アプリが描き続けているかを記録する。
+     *
+     * 描いているのに車の画面が止まっていれば、原因はアプリの外にある。描画の合図が止まっても気づけるよう、
+     * フレームではなく時間で確かめる。
+     */
+    private fun watchDrawing(presentation: LyricsPresentation): Job {
+        var frames = 0L
+        presentation.composeView?.viewTreeObserver?.addOnDrawListener { frames++ }
+        return container.scope.launch(Dispatchers.Main) {
+            var seen = 0L
+            var drawing = false
+            while (true) {
+                delay(DRAW_CHECK_MS)
+                val now = frames != seen
+                if (now != drawing) {
+                    val playing = container.coordinator.session.value.isActivePlayback()
+                    container.carDisplayLog.add("アプリの描画: ${if (now) "動作中" else "停止"}（再生中=$playing、累計${frames}コマ）")
+                    drawing = now
+                }
+                seen = frames
+            }
+        }
+    }
+
     private companion object {
+        const val DRAW_CHECK_MS = 2_000L
         const val VIRTUAL_DISPLAY_NAME = "AutoLyricsCarDisplay"
     }
 }

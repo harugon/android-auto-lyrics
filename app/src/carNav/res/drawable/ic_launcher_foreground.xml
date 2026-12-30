@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 車載画面に見立てた四角の中に、歌詞の版と同じ3本線を置く。線は切り抜いて、背景の色を見せる。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M40,30H68A10,10 0 0 1 78,40V68A10,10 0 0 1 68,78H40A10,10 0 0 1 30,68V40A10,10 0 0 1 40,30Z
+            M41,40H59A2,2 0 0 1 59,44H41A2,2 0 0 1 41,40Z
+            M41,50.5H67A3.5,3.5 0 0 1 67,57.5H41A3.5,3.5 0 0 1 41,50.5Z
+            M41,64H55A2,2 0 0 1 55,68H41A2,2 0 0 1 41,64Z" />
+    <!-- 前後の行は、現在行より薄く見せる。 -->
+    <path
+        android:fillAlpha="0.4"
+        android:fillColor="#FFFFFF"
+        android:pathData="M41,40H59A2,2 0 0 1 59,44H41A2,2 0 0 1 41,40Z
+            M41,64H55A2,2 0 0 1 55,68H41A2,2 0 0 1 41,64Z" />
+</vector>
