@@ -8,6 +8,8 @@ import android.hardware.display.VirtualDisplay
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.view.Choreographer
 import android.view.Display
 import android.view.Surface
 import android.view.View
@@ -38,6 +40,10 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.harugon.autolyrics.AppContainer
+import com.harugon.autolyrics.core.lyrics.LyricsPresenter
+import com.harugon.autolyrics.core.lyrics.LyricsSession
+import com.harugon.autolyrics.core.model.PlayState
+import com.harugon.autolyrics.core.model.PlaybackSource
 import com.harugon.autolyrics.ui.CarLyrics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -171,7 +177,8 @@ internal class LyricsSurfaceRenderer(
     }
 
     override fun onStableAreaChanged(stableArea: Rect) {
-        log("描画先: 常に見える範囲 ${stableArea.toShortString()}")
+        // ほとんどの通知は見える範囲と同じで、記録を埋めてしまうため、違うときだけ残す。
+        if (stableArea != visibleArea) log("描画先: 常に見える範囲 ${stableArea.toShortString()}")
     }
 
     private fun applyVisibleArea() {
@@ -261,6 +268,7 @@ internal class SurfaceViewTreeOwners : LifecycleOwner, SavedStateRegistryOwner, 
 internal class VirtualDisplaySurfaceHostFactory(
     private val context: Context,
     private val container: AppContainer,
+    private val lyricsMoving: () -> Boolean = { container.coordinator.session.value.movesLyrics() },
 ) : SurfaceHostFactory {
     override fun create(
         surfaceContainer: SurfaceContainer,
@@ -270,6 +278,7 @@ internal class VirtualDisplaySurfaceHostFactory(
         val surface = surfaceContainer.surface ?: return null
         val log = container.carDisplayLog
         val displayManager = context.getSystemService(DisplayManager::class.java) ?: return null
+        log.add("スマートフォンの画面: ${phoneScreen(displayManager)}")
         val virtualDisplay = displayManager.createVirtualDisplay(
             VIRTUAL_DISPLAY_NAME,
             surfaceContainer.width,
@@ -285,98 +294,163 @@ internal class VirtualDisplaySurfaceHostFactory(
             Handler(Looper.getMainLooper()),
         ) ?: return null
 
-        val owners = SurfaceViewTreeOwners()
-        owners.moveTo(initialState)
-        val dpi = mutableIntStateOf(surfaceContainer.dpi)
-        val presentation = try {
-            LyricsPresentation(context, virtualDisplay.display, owners) {
-                val session by container.coordinator.session.collectAsStateWithLifecycle()
-                val settings by container.settings.collectAsStateWithLifecycle()
-                val cover by container.cover.collectAsStateWithLifecycle()
-                val surfaceInsets = insets.value
-                // 画面の密度は、システムの設定変更が届くのを待たず、車から届いた値を使う。
-                val density = Density(dpi.intValue / 160f, LocalDensity.current.fontScale)
-                val contentPadding = with(density) {
-                    PaddingValues.Absolute(
-                        left = surfaceInsets.leftPx.toDp(),
-                        top = surfaceInsets.topPx.toDp(),
-                        right = surfaceInsets.rightPx.toDp(),
-                        bottom = surfaceInsets.bottomPx.toDp(),
-                    )
-                }
-                CompositionLocalProvider(LocalDensity provides density) {
-                    CarLyrics(session, settings, cover, contentPadding = contentPadding)
-                }
-            }.also { it.show() }
+        val host = VirtualDisplayHost(virtualDisplay, displayManager, surface, surfaceContainer.dpi, initialState, insets)
+        try {
+            host.show()
         } catch (error: RuntimeException) {
-            owners.destroy()
-            virtualDisplay.release()
+            host.release()
             throw error
         }
-
-        val drawing = watchDrawing(presentation)
-        presentation.composeView?.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
-                log.add("アプリの描画: 大きさ ${right - left}x${bottom - top}")
-            }
-        }
-
-        return object : SurfaceHost {
-            private var hostReleased = false
-
-            override fun setLifecycleState(state: Lifecycle.State) {
-                if (!hostReleased) owners.moveTo(state)
-            }
-
-            override fun update(surfaceContainer: SurfaceContainer) {
-                if (hostReleased) return
-                dpi.intValue = surfaceContainer.dpi
-                virtualDisplay.resize(surfaceContainer.width, surfaceContainer.height, surfaceContainer.dpi)
-                virtualDisplay.surface = surfaceContainer.surface
-            }
-
-            override fun release() {
-                if (hostReleased) return
-                hostReleased = true
-                drawing.cancel()
-                presentation.composeView?.disposeComposition()
-                owners.destroy()
-                presentation.dismiss()
-                virtualDisplay.release()
-            }
-        }
+        host.watch()
+        return host
     }
 
-    /**
-     * アプリが描き続けているかを記録する。
-     *
-     * 描いているのに車の画面が止まっていれば、原因はアプリの外にある。描画の合図が止まっても気づけるよう、
-     * フレームではなく時間で確かめる。
-     */
-    private fun watchDrawing(presentation: LyricsPresentation): Job {
-        var frames = 0L
-        presentation.composeView?.viewTreeObserver?.addOnDrawListener { frames++ }
-        return container.scope.launch(Dispatchers.Main) {
-            var seen = 0L
-            var drawing = false
-            while (true) {
-                delay(DRAW_CHECK_MS)
-                val now = frames != seen
-                if (now != drawing) {
-                    val playing = container.coordinator.session.value.isActivePlayback()
-                    container.carDisplayLog.add("アプリの描画: ${if (now) "動作中" else "停止"}（再生中=$playing、累計${frames}コマ）")
-                    drawing = now
+    private fun phoneScreen(displayManager: DisplayManager): String =
+        when (val state = displayManager.getDisplay(Display.DEFAULT_DISPLAY)?.state) {
+            Display.STATE_ON -> "点灯中"
+            Display.STATE_OFF -> "消灯中"
+            Display.STATE_DOZE, Display.STATE_DOZE_SUSPEND -> "常時表示"
+            else -> "不明（$state）"
+        }
+
+    private inner class VirtualDisplayHost(
+        private val virtualDisplay: VirtualDisplay,
+        private val displayManager: DisplayManager,
+        private var surface: Surface,
+        dpi: Int,
+        private var state: Lifecycle.State,
+        private val insets: State<SurfaceInsets>,
+    ) : SurfaceHost {
+        private val log = container.carDisplayLog
+        private val dpi = mutableIntStateOf(dpi)
+        private var owners: SurfaceViewTreeOwners? = null
+        private var presentation: LyricsPresentation? = null
+        private var watching: Job? = null
+        private var frames = 0L
+        private var released = false
+
+        fun show() {
+            val nextOwners = SurfaceViewTreeOwners().also { it.moveTo(state) }
+            owners = nextOwners
+            val next = LyricsPresentation(context, virtualDisplay.display, nextOwners) { Content() }
+            presentation = next
+            next.show()
+            next.composeView?.apply {
+                viewTreeObserver.addOnDrawListener { frames++ }
+                addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                    if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+                        log.add("アプリの描画: 大きさ ${right - left}x${bottom - top}")
+                    }
                 }
-                seen = frames
+            }
+        }
+
+        @Composable
+        private fun Content() {
+            val session by container.coordinator.session.collectAsStateWithLifecycle()
+            val settings by container.settings.collectAsStateWithLifecycle()
+            val cover by container.cover.collectAsStateWithLifecycle()
+            val surfaceInsets = insets.value
+            // 画面の密度は、システムの設定変更が届くのを待たず、車から届いた値を使う。
+            val density = Density(dpi.intValue / 160f, LocalDensity.current.fontScale)
+            val contentPadding = with(density) {
+                PaddingValues.Absolute(
+                    left = surfaceInsets.leftPx.toDp(),
+                    top = surfaceInsets.topPx.toDp(),
+                    right = surfaceInsets.rightPx.toDp(),
+                    bottom = surfaceInsets.bottomPx.toDp(),
+                )
+            }
+            CompositionLocalProvider(LocalDensity provides density) {
+                CarLyrics(session, settings, cover, contentPadding = contentPadding)
+            }
+        }
+
+        private fun hide() {
+            presentation?.composeView?.disposeComposition()
+            owners?.destroy()
+            presentation?.dismiss()
+            presentation = null
+            owners = null
+        }
+
+        override fun setLifecycleState(state: Lifecycle.State) {
+            if (released) return
+            this.state = state
+            owners?.moveTo(state)
+        }
+
+        override fun update(surfaceContainer: SurfaceContainer) {
+            if (released) return
+            surface = surfaceContainer.surface ?: return
+            dpi.intValue = surfaceContainer.dpi
+            virtualDisplay.resize(surfaceContainer.width, surfaceContainer.height, surfaceContainer.dpi)
+            virtualDisplay.surface = surface
+        }
+
+        override fun release() {
+            if (released) return
+            released = true
+            watching?.cancel()
+            hide()
+            virtualDisplay.release()
+        }
+
+        /** 描画が続いているかを記録し、歌詞が動くはずなのに止まっていればつなぎ直す。 */
+        fun watch() {
+            watching = container.scope.launch(Dispatchers.Main) {
+                val stall = StallDetector()
+                var drawing: Boolean? = null
+                while (true) {
+                    delay(DRAW_CHECK_MS)
+                    val expected = state.isAtLeast(Lifecycle.State.STARTED) && lyricsMoving()
+                    val reconnect = stall.check(frames, expected)
+                    if (stall.moving != drawing) {
+                        drawing = stall.moving
+                        log.add("アプリの描画: ${if (stall.moving) "動作中" else "停止"}（歌詞が動くはず=$expected、累計${frames}コマ）")
+                    }
+                    if (reconnect) reconnect()
+                }
+            }
+        }
+
+        private suspend fun reconnect() {
+            // 合図が来ていなければOS側、来ているのに描いていなければアプリ側で止まっている。
+            var signal = false
+            val callback = Choreographer.FrameCallback { signal = true }
+            Choreographer.getInstance().postFrameCallback(callback)
+            delay(SIGNAL_WAIT_MS)
+            Choreographer.getInstance().removeFrameCallback(callback)
+            log.add(
+                "描画が止まったため、つなぎ直す（画面更新の合図=${if (signal) "あり" else "なし"}、" +
+                    "スマートフォンの画面=${phoneScreen(displayManager)}）",
+            )
+            hide()
+            // 同じSurfaceへすぐつなぐと、前の接続が残っていて失敗しうるため、間を空ける。
+            virtualDisplay.surface = null
+            delay(RECONNECT_GAP_MS)
+            virtualDisplay.surface = surface
+            try {
+                show()
+            } catch (error: RuntimeException) {
+                hide()
+                log.add("つなぎ直しに失敗: ${error.javaClass.simpleName}")
             }
         }
     }
 
     private companion object {
         const val DRAW_CHECK_MS = 2_000L
+        const val SIGNAL_WAIT_MS = 500L
+        const val RECONNECT_GAP_MS = 200L
         const val VIRTUAL_DISPLAY_NAME = "AutoLyricsCarDisplay"
     }
 }
+
+/** 再生中で、流れる歌詞を画面に出している状態か。 */
+internal fun LyricsSession.movesLyrics(): Boolean =
+    (source as? PlaybackSource.Active)?.snapshot?.state == PlayState.PLAYING &&
+        LyricsPresenter.notice(this, SystemClock.elapsedRealtime()) == null
 
 private class LyricsPresentation(
     outerContext: Context,

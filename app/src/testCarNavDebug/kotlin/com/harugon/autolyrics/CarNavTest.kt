@@ -28,6 +28,7 @@ import com.harugon.autolyrics.car.LyricsCarAppService
 import com.harugon.autolyrics.car.LyricsCarSession
 import com.harugon.autolyrics.car.LyricsNavigationScreen
 import com.harugon.autolyrics.car.LyricsSurfaceRenderer
+import com.harugon.autolyrics.car.StallDetector
 import com.harugon.autolyrics.car.SurfaceHost
 import com.harugon.autolyrics.car.SurfaceHostFactory
 import com.harugon.autolyrics.car.SurfaceInsets
@@ -261,6 +262,75 @@ class CarNavTest {
             owner.moveTo(Lifecycle.State.DESTROYED)
             texture.release()
         }
+    }
+
+    @Test
+    @Config(application = AutoLyricsApp::class)
+    fun `歌詞が動くはずなのに描画が止まると、同じ仮想ディスプレイのままつなぎ直す`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val displays = context.getSystemService(DisplayManager::class.java)
+        fun virtual() = displays.displays.filter { it.name == "AutoLyricsCarDisplay" }
+        val log = context.appContainer.carDisplayLog.entries
+        fun reconnects() = log.value.count { "つなぎ直す" in it }
+        val owner = FakeLifecycleOwner()
+        owner.moveTo(Lifecycle.State.RESUMED)
+        var moving = false
+        val renderer = LyricsSurfaceRenderer(
+            owner.lifecycle,
+            VirtualDisplaySurfaceHostFactory(context, context.appContainer, lyricsMoving = { moving }),
+        )
+        val texture = SurfaceTexture(1)
+        try {
+            renderer.onSurfaceAvailable(SurfaceContainer(Surface(texture), 800, 480, 160))
+            shadowOf(context.mainLooper).idleFor(10, TimeUnit.SECONDS)
+            val id = virtual().single().displayId
+            // 歌詞がない曲や一時停止中は、描画がなくても正常。
+            assertEquals(0, reconnects())
+
+            moving = true
+            shadowOf(context.mainLooper).idleFor(6, TimeUnit.SECONDS)
+            assertEquals(1, reconnects())
+            assertEquals(id, virtual().single().displayId)
+            assertFalse(log.value.any { "失敗" in it })
+
+            // 止まったままでも、間隔を延ばして試し続ける。
+            shadowOf(context.mainLooper).idleFor(60, TimeUnit.SECONDS)
+            assertTrue("${reconnects()}", reconnects() in 3..5)
+
+            renderer.onSurfaceDestroyed(SurfaceContainer(Surface(texture), 800, 480, 160))
+            val before = reconnects()
+            shadowOf(context.mainLooper).idleFor(120, TimeUnit.SECONDS)
+            assertEquals(before, reconnects())
+            assertTrue(virtual().isEmpty())
+        } finally {
+            owner.moveTo(Lifecycle.State.DESTROYED)
+            texture.release()
+        }
+    }
+
+    @Test
+    fun `動いている間はつなぎ直さず、止まるたびに短い間隔から試す`() {
+        val stall = StallDetector()
+        var frames = 0L
+        repeat(10) {
+            frames += 120
+            assertFalse(stall.check(frames, expected = true))
+        }
+        assertTrue(stall.moving)
+        // 作り直した直後の2コマだけでは、動いているとみなさない。
+        frames += 2
+        assertFalse(stall.check(frames, true))
+        assertFalse(stall.moving)
+        assertTrue(stall.check(frames, true))
+        repeat(3) { assertFalse(stall.check(frames, true)) }
+        assertTrue(stall.check(frames, true))
+        // 再び動けば、間隔は元に戻る。
+        frames += 120
+        assertFalse(stall.check(frames, true))
+        assertFalse(stall.check(frames, true))
+        assertTrue(stall.check(frames, true))
+        // 一時停止中は数えない。
+        repeat(100) { assertFalse(stall.check(frames, false)) }
     }
 
     @Test
