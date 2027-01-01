@@ -8,7 +8,27 @@ Apple Music、Spotify、YouTube Musicなどで再生中の曲を検出し、[LRC
 - **再生の操作**: 普段は画面の下に隠れています。歌詞をタップするか、下の取っ手を上へスワイプすると、再生・一時停止・曲送り・曲戻しと時刻補正が出ます。操作は、表示中のプレーヤーへメディアキーとして送ります。
 - **ホーム画面のウィジェットも同じ動き**: 約45秒分の歌詞と動きをRemoteComposeの描画プログラムとして渡し、ランチャー側で描きます。アプリはフレームを送りません。
 
-**車載画面での歌詞表示は、デバッグ版と配信版だけのテスト機能です。** 停車中に、Android Autoのアプリ一覧から全画面の歌詞を開けます。手順はアプリの「車載診断」にあります。Android Autoのウィジェットは未公開のため、まだ使えません。ウィジェットの歌詞は「車載診断」でオフにでき、走行中はオフにしてください。リリース版では、Android Autoに接続中のウィジェットに曲名とアーティストだけを表示します。理由と実機での確認手順は[docs/p0-car-widget.md](docs/p0-car-widget.md)にあります。
+## Android Autoについて
+
+このプロジェクトは、作者自身の端末と車載環境で使うことを主な目的とした個人開発です。車載画面での歌詞表示は、デバッグ版とベータ版に限った実験機能であり、正式にサポートされているAndroid Autoの歌詞表示機能ではありません。
+
+| 版 | 車載画面での扱い |
+|---|---|
+| `carGame`（Auto Lyrics） | ゲームカテゴリの停車中アプリとして全画面の歌詞を表示します。 |
+| `carNav`（Auto Lyrics Nav） | ナビゲーションカテゴリの描画機能を実験的に利用して歌詞を表示します。実際の経路案内アプリではありません。 |
+| ウィジェット | ホーム画面向けに実装済みです。Android Autoのウィジェットは未公開のため、車載ではまだ利用できません。 |
+
+### ナビ版をGoogle Playの内部テストで配信する理由
+
+Android Autoは実車で動かすアプリのインストール元を制限しています。開発者向けの「提供元不明のアプリを許可」は、メディアアプリや停車中アプリなどには適用されますが、Android for Cars App Libraryを使用するナビアプリには適用されません（[公式ドキュメント](https://developer.android.com/training/cars/testing#test-in-real-vehicles)）。
+
+そのため、ナビ版を実車で検証するには、ADBで非公式な調整を行うか、Google Playの内部テストなどの信頼できる配信経路を使う必要があります。通常のAPKのサイドロードだけでは動作は保証されません。ADBによる調整は端末やAndroid Autoのバージョンに依存し、このプロジェクトではサポートしません。
+
+本プロジェクトではGoogle Playの内部テストを採用しています。内部アプリ共有も公式のテスト手段ですが、本アプリでは審査前の状態でAPIが `NOT_PUBLISHED` を返したため、内部テストトラックへの配信に切り替えました。
+
+ナビ版は本来のアプリカテゴリの用途と異なり、[車載アプリの品質基準](https://developer.android.com/develop/adaptive-apps/quality-guidelines/car-app-quality)への適合を確認していません。Google Playでの一般公開は予定していません。車載画面での歌詞表示は停車中の検証に限り、走行中は使用しないでください。
+
+ウィジェットの歌詞表示は「車載診断」でオフにできます。リリース版では車との接続中、ウィジェットに曲名とアーティストだけを表示します。車載機能の成立性と実機での確認項目については[docs/p0-car-widget.md](docs/p0-car-widget.md)にあります。
 
 ## ビルド
 
@@ -32,7 +52,13 @@ LRCLIBはクライアントの識別を求めています。配布するビル�
 
 ## 配信
 
-mainにマージすると、署名したアプリをFirebase App Distributionへ自動で配信し、同じAPKをGitHub Releasesにも置きます。インストールと更新はApp Distributionから行います。初期設定とFirebaseの各機能の使い方は[docs/release.md](docs/release.md)にあります。
+mainにマージすると、GitHub Actionsがテスト・署名・配信を自動で行います。
+
+- **ゲーム版（`carGameBeta`）**：Firebase App Distributionで配信します。
+- **ナビ版（`carNavBeta`）**：設定済みの場合は、Google Playの内部テストにAABをアップロードします。認証にはGitHub ActionsのOIDC（Workload Identity連携）を使います。
+- **GitHub Releases**：両方のベータ版APKと更新用のメタデータを公開します。
+
+自動配信は一般公開のためではなく、作者自身の端末で最新版を継続的に検証するための仕組みです。初期設定や配信経路、Firebaseの各機能については[docs/release.md](docs/release.md)にあります。
 
 ## 構成
 
